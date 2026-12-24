@@ -41,6 +41,13 @@ jobs:
         run: |
           git submodule update --init --depth=10
           ./scripts/applyPatches.sh
+
+          # Forks have no signing key. With CI=false android/build.gradle builds the APK unsigned instead of failing on an empty keystore.
+          if [ ! -s bekeystore.jks ]; then
+            echo "::warning::Secret KEYSTORE_BASE64 is not set, so the Android APK is built unsigned (compile check only) and not kept"
+            export CI=false
+          fi
+
           cd work
           gradle -Pbuildversion=${RELEASE_VERSION} --parallel \
             desktop:dist desktop:distSdl3 server:dist core:genLoaderModAll android:assembleRelease 
@@ -51,13 +58,17 @@ jobs:
           mv work/desktop/build/libs/Mindustry-SDL3.jar artifacts/MindustryX-${{env.RELEASE_VERSION}}-Desktop-SDL3.jar
           mv work/server/build/libs/server-release.jar artifacts/server-${{env.RELEASE_VERSION}}.jar
           mv work/core/build/distributions/MindustryX.loader.dex.jar artifacts/dexed-MindustryX-${{env.RELEASE_VERSION}}.loader.jar
-          mv work/android/build/outputs/apk/release/android-release.apk artifacts/MindustryX-${{env.RELEASE_VERSION}}-Android.apk
+          if [ -s bekeystore.jks ]; then
+            mv work/android/build/outputs/apk/release/android-release.apk artifacts/MindustryX-${{env.RELEASE_VERSION}}-Android.apk
+          fi
 #      - name: Update Tag
 #        uses: rickstaa/action-create-tag@v1
 #        with:
 #          tag: ${{ env.RELEASE_TAG }}
 #          force_push_tag: true
+      # The steps below publish a prerelease and prune old ones in TinyLake/MindustryX, so a fork must not run them.
       - name: Release
+        if: github.repository == 'TinyLake/MindustryX'
         uses: softprops/action-gh-release@v2.0.2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -66,7 +77,9 @@ jobs:
           files: artifacts/*
           prerelease: true
       - uses: oven-sh/setup-bun@v1
+        if: github.repository == 'TinyLake/MindustryX'
       - name: clearOldAssets
+        if: github.repository == 'TinyLake/MindustryX'
         run: bun run .github/actions/clearOldAssets.ts
         env:
           TOKEN: ${{secrets.GITHUB_TOKEN}}
