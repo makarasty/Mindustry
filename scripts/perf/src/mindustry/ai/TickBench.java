@@ -398,6 +398,8 @@ public class TickBench implements ApplicationListener{
             cp.clustersToUpdate.clear();
 
             if(tick % 60 == 0){
+                //ordered, so the recalculation order does not depend on identity hashes
+                OrderedSet<ControlPathfinder.PathRequest> recalculate = new OrderedSet<>();
                 var it = cp.invalidRequests.iterator();
                 while(it.hasNext()){
                     var request = it.next();
@@ -413,19 +415,18 @@ public class TickBench implements ApplicationListener{
                             for(var otherRequest : cp.threadPathRequests){
                                 if(otherRequest.destination == request.destination){
                                     otherRequest.oldCache = field;
-                                    if(otherRequest != request){
-                                        cp.queue.post(() -> invoke(cpRecalc, cp, otherRequest));
-                                    }
+                                    recalculate.add(otherRequest);
                                 }
                             }
-                            cp.queue.post(() -> invoke(cpRecalc, cp, request));
+                            recalculate.add(request);
                             it.remove();
                         }
                     }else{
-                        cp.queue.post(() -> invoke(cpRecalc, cp, request));
+                        recalculate.add(request);
                         it.remove();
                     }
                 }
+                for(var request : recalculate) cp.queue.post(() -> invoke(cpRecalc, cp, request));
             }
 
             for(var cache : cp.fields.values()){

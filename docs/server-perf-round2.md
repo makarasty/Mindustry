@@ -103,6 +103,22 @@ main-thread stall is also a ping spike: a client's ping is answered from the ser
 Main-thread time on stressA (`-Dbench.saves`, loaded machine): world data for a join 820 to 152 ms (-81%), repeat
 autosave 1113 to ~150 ms (-87%).
 
+## v160.9
+
+Upstream merged to v160.9 (Anuken `160c049424`, TinyLake/MindustryX `84fbcfa`). All of our patches applied without a
+conflict and keep their numbers: the two patches MindustryX added in the meantime (LoD drawing, `drawRangeOptional`)
+sit after ours as 0110, 0111 and Arc 0011. The Arc patch that pinned LWJGL 3.4.2 is gone, Arc v160.9 pins it itself.
+
+`TickBench` follows the changed `ControlPathfinder.run()`: requests to recalculate are collected in a set first.
+
+- State-identical check, v160.9 with and without 0081 to 0109: `stressA` (chaos 1), `stressC` (chaos 2), `war`, `stack`,
+  `logic` and two real saves, 600 to 1200 ticks each. One `stressC` run diverged at tick 898; the same jar also
+  diverged from itself there (the wall-clock refresh throttle), and four repeats of 1000 ticks were identical.
+  Mutants on `Teams.java` (`war`) and `LExecutor.java` (`stressA`) are killed.
+- Speed against the v160.7 build with the same patches, both jars running at the same moment, 2 CPUs, G1, median
+  ratio of main-thread CPU: `stack` +4%, `war` with 30 players +1%, a real save +2%. Inside the noise of a loaded
+  machine. Saves, loads and world data take the same time.
+
 ## After an update
 
 ```
@@ -111,3 +127,6 @@ cd work && ./gradlew core:kaptKotlin --rerun tests:test --tests UnitTreeTests --
 ```
 
 then the hash A/B on the bench saves and the mutant matrix in `scripts/perf/README.md`.
+
+In a fresh checkout or worktree `:tools:doPack` fails with "Couldn't load shared library 'arc64.dll'" until the Arc
+natives are built once: `./gradlew :Arc:natives:natives-desktop:jar :Arc:natives:natives-freetype-desktop:jar`.
