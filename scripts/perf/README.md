@@ -13,6 +13,9 @@ Nothing here is part of the Gradle build; it compiles against a built `server-re
 - `jfrtop.py` prints self and inclusive time of the hottest methods, allocation sites, and `callers <frame>`.
 - `src/mindustry/ai/FakeNet.java`: a server with N connected players and no sockets (`-Dbench.players=N`), so
   `NetServer.sync()` runs and is timed as `netSync`. Packets are serialized like ArcNetProvider does it.
+- `src/mindustry/ai/JoinClient.java`: a headless client that joins a running server, loads the world, reads snapshots
+  and asks for `/sync`. Compile it against one server jar and run it on the classes of an older one to check that old
+  clients still join (`java -cp "cls:old.jar" mindustry.ai.JoinClient 127.0.0.1 6567 160 4`).
 - `timing.sh`: interleaved timing of two jars in `run/`, medians over N rounds, see its header.
 - `ab.sh` runs a baseline jar and a patched jar on the same save: hash traces must be identical, then timing.
 - `mutate.sh` breaks an optimization and expects `ab.sh` to fail. Use it to check that the scenario
