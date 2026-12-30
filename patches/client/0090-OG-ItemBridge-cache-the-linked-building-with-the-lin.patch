@@ -5,17 +5,46 @@ Subject: [PATCH] OG(ItemBridge): cache the linked building with the link
  validation, plain loop for the mixed check
 
 ---
- .../world/blocks/distribution/ItemBridge.java  | 18 ++++++++++++++----
- 1 file changed, 14 insertions(+), 4 deletions(-)
+ .../mindustry/entities/comp/BuildingComp.java |  2 +-
+ .../world/blocks/distribution/ItemBridge.java | 24 +++++++--
+ tests/src/test/java/LinkCacheTests.java       | 50 +++++++++++++++++++
+ 3 files changed, 71 insertions(+), 5 deletions(-)
+ create mode 100644 tests/src/test/java/LinkCacheTests.java
 
+diff --git a/core/src/mindustry/entities/comp/BuildingComp.java b/core/src/mindustry/entities/comp/BuildingComp.java
+index 57f01629af5f3801250ac44fc5328ce35a3fc41f..d8e88216e2d4e5264475e9fc4a40606ce5c1a06a 100644
+--- a/core/src/mindustry/entities/comp/BuildingComp.java
++++ b/core/src/mindustry/entities/comp/BuildingComp.java
+@@ -1814,6 +1814,7 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc,
+     /** Changes this building's team in a safe manner. */
+     public void changeTeam(Team next, boolean updatePower){
+         if(this.team == next) return;
++        Tile.topologyVersion++;
+         if(block.forceTeam != null) team = block.forceTeam;
+ 
+         Team last = this.team;
+@@ -1825,7 +1826,6 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc,
+         if(was) indexer.removeIndex(tile);
+ 
+         this.team = next;
+-        Tile.topologyVersion++;
+ 
+         if(power != null && updatePower){
+             var oldGraph = power.graph;
 diff --git a/core/src/mindustry/world/blocks/distribution/ItemBridge.java b/core/src/mindustry/world/blocks/distribution/ItemBridge.java
-index cfc8303cc9f1361b94669227492ad9fb990e668e..84c348b2303e874d9df66b92eb79e38cee4d84e4 100644
+index cfc8303cc9f1361b94669227492ad9fb990e668e..9399617a3b8b2c75688f1189485a371d817fc0ed 100644
 --- a/core/src/mindustry/world/blocks/distribution/ItemBridge.java
 +++ b/core/src/mindustry/world/blocks/distribution/ItemBridge.java
-@@ -39,6 +39,14 @@ public class ItemBridge extends Block{
+@@ -39,6 +39,20 @@ public class ItemBridge extends Block{
  
      /** MDTX: every bridge block, to detect mixed linkSameType content (see ItemBridgeBuild.validatedTopology). */
      protected static final Seq<ItemBridge> all = new Seq<>();
++
++    @Override
++    public void removeContent(){
++        super.removeContent();
++        all.remove(this);
++    }
 +
 +    /** MDTX: all.contains(b -> !b.linkSameType) as a plain loop; the lambda call site in Seq.contains is megamorphic. */
 +    static boolean mixedLinkSameType(){
@@ -27,7 +56,7 @@ index cfc8303cc9f1361b94669227492ad9fb990e668e..84c348b2303e874d9df66b92eb79e38c
      public float arrowSpacing = 4f, arrowOffset = 2f, arrowPeriod = 0.4f;
      public float arrowTimeScl = 6.2f;
      public float bridgeWidth = 6.5f;
-@@ -221,6 +229,8 @@ public class ItemBridge extends Block{
+@@ -221,6 +235,8 @@ public class ItemBridge extends Block{
          public float transportCounter;
          /** MDTX: {@link Tile#topologyVersion} of the last link validation. Validation only depends on blocks, teams and links, so it is skipped until one of them changes. */
          protected long validatedTopology = -1;
@@ -36,7 +65,7 @@ index cfc8303cc9f1361b94669227492ad9fb990e668e..84c348b2303e874d9df66b92eb79e38c
  
          public void setLink(int link){
              if(this.link == link) return;
-@@ -353,14 +363,14 @@ public class ItemBridge extends Block{
+@@ -353,14 +369,14 @@ public class ItemBridge extends Block{
  
              time += timeSpeed * delta();
  
@@ -54,7 +83,7 @@ index cfc8303cc9f1361b94669227492ad9fb990e668e..84c348b2303e874d9df66b92eb79e38c
  
                  if(hadValidLink){
                      var inc = ((ItemBridgeBuild)other.build).incoming;
-@@ -376,7 +386,7 @@ public class ItemBridge extends Block{
+@@ -376,7 +392,7 @@ public class ItemBridge extends Block{
                  warmup = 0f;
              }else{
                  warmup = Mathf.approachDelta(warmup, efficiency, 1f / 30f);
@@ -63,3 +92,59 @@ index cfc8303cc9f1361b94669227492ad9fb990e668e..84c348b2303e874d9df66b92eb79e38c
              }
          }
  
+diff --git a/tests/src/test/java/LinkCacheTests.java b/tests/src/test/java/LinkCacheTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..44852fb76159d93a80f23bc0691d325377b86e73
+--- /dev/null
++++ b/tests/src/test/java/LinkCacheTests.java
+@@ -0,0 +1,50 @@
++package mindustry.world.blocks.distribution;
++
++import mindustry.content.*;
++import mindustry.game.*;
++import mindustry.world.*;
++import org.junit.jupiter.api.*;
++
++import static mindustry.Vars.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++/** What invalidates the cached link validation of bridges and processors. */
++public class LinkCacheTests{
++
++    @BeforeAll
++    static void init() throws Exception{
++        Class.forName("ApplicationTests").getMethod("launchApplication").invoke(null);
++    }
++
++    @Test
++    void forcedTeamInvalidates(){
++        state.rules = new Rules();
++        Tiles tiles = world.resize(8, 8);
++        world.beginMapLoad();
++        tiles.fill();
++        world.endMapLoad();
++        world.tile(2, 2).setBlock(Blocks.router, Team.sharded);
++        var build = world.build(2, 2);
++        Blocks.router.forceTeam = Team.crux;
++        try{
++            long before = Tile.topologyVersion;
++            build.changeTeam(Team.crux);
++            assertEquals(Team.crux, build.team);
++            assertTrue(Tile.topologyVersion > before);
++        }finally{
++            Blocks.router.forceTeam = null;
++        }
++    }
++
++    /** Maps can bring their own blocks, removed with the map; each load makes new ones. */
++    @Test
++    void removedBridgeBlocksAreForgotten(){
++        int before = ItemBridge.all.size;
++        ItemBridge bridge = new ItemBridge("mdtx-test-bridge");
++        bridge.linkSameType = false;
++        assertTrue(ItemBridge.mixedLinkSameType());
++        content.remove(bridge);
++        assertEquals(before, ItemBridge.all.size);
++        assertFalse(ItemBridge.mixedLinkSameType());
++    }
++}

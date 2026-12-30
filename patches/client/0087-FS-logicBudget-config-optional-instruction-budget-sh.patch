@@ -5,19 +5,20 @@ Subject: [PATCH] FS: logicBudget config, optional instruction budget shared by
  player processors
 
 ---
- .../world/blocks/logic/LogicBlock.java        | 11 +++-
- tests/src/test/java/ServerLimitsTests.java    | 60 ++++++++++++++++++-
- 2 files changed, 69 insertions(+), 2 deletions(-)
+ .../world/blocks/logic/LogicBlock.java        | 12 +++-
+ tests/src/test/java/ServerLimitsTests.java    | 62 ++++++++++++++++++-
+ 2 files changed, 72 insertions(+), 2 deletions(-)
 
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 0c2bb75b61d2530ed0947acadf308b04094ee098..911d6964d3fe958748510b34e58d005d042a7395 100644
+index 0c2bb75b61d2530ed0947acadf308b04094ee098..7aaf874195e53d6252be8842cfeea95ae79cbba9 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-@@ -596,10 +596,12 @@ public class LogicBlock extends Block{
+@@ -596,10 +596,13 @@ public class LogicBlock extends Block{
                  if(accumulator > maxInstructionScale * ipt) accumulator = maxInstructionScale * ipt;
  
                  running = true;
 +                boolean waited = false;
++                float before = accumulator;
                  while(accumulator >= 1f){
                      executor.runOnce();
                      if(executor.yield){
@@ -26,7 +27,7 @@ index 0c2bb75b61d2530ed0947acadf308b04094ee098..911d6964d3fe958748510b34e58d005d
                          break;
                      }
                      accumulator --;
-@@ -608,7 +610,14 @@ public class LogicBlock extends Block{
+@@ -608,7 +611,14 @@ public class LogicBlock extends Block{
  
                  // Do not move in front of the loop, otherwise the curTime accumulated in WaitI
                  // may get out of sync with the accumulator increase.
@@ -34,8 +35,8 @@ index 0c2bb75b61d2530ed0947acadf308b04094ee098..911d6964d3fe958748510b34e58d005d
 +                float add = edelta() * ipt;
 +                //MDTX: optional instruction budget shared by player processors on servers, see ServerLimits
 +                if(!privileged && ServerLimits.logicIpt > 0){
-+                    //processors in wait or stop do not compete for the budget
-+                    if(!waited) ServerLimits.logicDemand += add;
++                    //processors in wait or stop do not compete for the budget, except with what they ran before it
++                    ServerLimits.logicDemand += waited ? before - accumulator : add;
 +                    add *= ServerLimits.logicScale;
 +                }
 +                accumulator += add;
@@ -43,7 +44,7 @@ index 0c2bb75b61d2530ed0947acadf308b04094ee098..911d6964d3fe958748510b34e58d005d
          }
  
 diff --git a/tests/src/test/java/ServerLimitsTests.java b/tests/src/test/java/ServerLimitsTests.java
-index d6e2c84f76f02aa2e03720f0f227a9d18c8c7aff..0c5a1a4c8a3d8a3c28da01190fabaa8828bda7d1 100644
+index d6e2c84f76f02aa2e03720f0f227a9d18c8c7aff..4450622844e330bfc43bcda20d01a0d11e73a126 100644
 --- a/tests/src/test/java/ServerLimitsTests.java
 +++ b/tests/src/test/java/ServerLimitsTests.java
 @@ -1,15 +1,20 @@
@@ -76,7 +77,7 @@ index d6e2c84f76f02aa2e03720f0f227a9d18c8c7aff..0c5a1a4c8a3d8a3c28da01190fabaa88
      }
  
      @Test
-@@ -45,4 +51,56 @@ public class ServerLimitsTests{
+@@ -45,4 +51,58 @@ public class ServerLimitsTests{
          for(int i = 0; i < 6; i++) UnitTypes.dagger.spawn(state.rules.waveTeam, 100f, 100f);
          assertTrue(Units.canCreate(state.rules.waveTeam, UnitTypes.dagger));
      }
@@ -105,8 +106,10 @@ index d6e2c84f76f02aa2e03720f0f227a9d18c8c7aff..0c5a1a4c8a3d8a3c28da01190fabaa88
 +        assertEquals(400, countAfter(200, 0, "op add n n 1"), 2, "micro processors run 2 instructions per tick when off");
 +        //two processors want 4 per tick, the budget gives them 2 together
 +        assertEquals(200, countAfter(200, 2, "op add n n 1"), 4);
-+        //a waiting processor does not take budget from the busy one
-+        assertEquals(400, countAfter(200, 2, "op add n n 1", "wait 1"), 4);
++        //a waiting processor does not take budget from the busy one, only the one instruction it runs each time a wait ends
++        assertEquals(400, countAfter(200, 2, "op add n n 1", "wait 1"), 8);
++        //one that works and then yields does, or "wait 0" at the end of a program would escape the budget
++        assertTrue(countAfter(200, 1, "op add n n 1\nop add n n 1\nwait 0", "op add n n 1") < 200);
 +    }
 +
 +    /** Runs two micro processors for the given ticks, the first one on the first code, returns its counter n. */

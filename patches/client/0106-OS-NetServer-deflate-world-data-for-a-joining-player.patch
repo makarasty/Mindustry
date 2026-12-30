@@ -5,9 +5,9 @@ Subject: [PATCH] OS(NetServer): deflate world data for a joining player off
  the main thread
 
 ---
- core/src/mindustry/core/NetServer.java      | 26 ++++++++
- tests/src/test/java/WorldDataPipeTests.java | 71 +++++++++++++++++++++
- 2 files changed, 97 insertions(+)
+ core/src/mindustry/core/NetServer.java      | 26 +++++++
+ tests/src/test/java/WorldDataPipeTests.java | 86 +++++++++++++++++++++
+ 2 files changed, 112 insertions(+)
  create mode 100644 tests/src/test/java/WorldDataPipeTests.java
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
@@ -56,10 +56,10 @@ index 6f92b5f7d3a9ed56c0d7c48df35ad87124984d98..6c315bae5fe3407b6d2d8a3344d73fdf
          //MDTX: batch the tiny writes before the deflater, one native call each otherwise
 diff --git a/tests/src/test/java/WorldDataPipeTests.java b/tests/src/test/java/WorldDataPipeTests.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..c2c349741cfa602358f214e4de930545153f65cd
+index 0000000000000000000000000000000000000000..ee8d5090f2c8a9357a83c24d655ec285a943b705
 --- /dev/null
 +++ b/tests/src/test/java/WorldDataPipeTests.java
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,86 @@
 +package mindustryX;
 +
 +import arc.math.*;
@@ -118,6 +118,21 @@ index 0000000000000000000000000000000000000000..c2c349741cfa602358f214e4de930545
 +        writer.join(5000);
 +        assertFalse(writer.isAlive());
 +        assertEquals(100 << 20, new InflaterInputStream(new ByteArrayInputStream(data)).readAllBytes().length);
++    }
++
++    @Test
++    void interruptedOrFailingReaderStillFreesTheWriter() throws Exception{
++        WorldDataPipe pipe = new WorldDataPipe();
++        CompletableFuture<byte[]> result = new CompletableFuture<>();
++        Thread reader = new Thread(() -> result.complete(pipe.deflate(true)));
++        reader.start();
++        pipe.write(new byte[300_000], 0, 300_000);
++        reader.interrupt();
++        Thread.sleep(200);
++        pipe.write(new byte[300_000], 0, 300_000);
++        pipe.finish(true);
++        assertNull(result.get(5, TimeUnit.SECONDS));
++        assertEquals(WorldDataPipe.maxWaiting, WorldDataPipe.waiting.availablePermits());
 +    }
 +
 +    @Test

@@ -9,7 +9,7 @@ Subject: [PATCH] OS(LogicBlock): assemble processor code once when loading a
  1 file changed, 8 insertions(+), 1 deletion(-)
 
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 22a051af22a148f37472f02b743a1de3db502511..ffc4d8d8ad5ec34a4e2e45ed1b744df1dba6f9c1 100644
+index 4c01c67b427216f69bb26f805821d327f346509c..1b53ffb9fe761cbd9950db52efa26a6bb0023349 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
 @@ -356,7 +356,9 @@ public class LogicBlock extends Block{
@@ -23,7 +23,7 @@ index 22a051af22a148f37472f02b743a1de3db502511..ffc4d8d8ad5ec34a4e2e45ed1b744df1
              }catch(Exception ignored){
                  //invalid logic doesn't matter here
              }
-@@ -903,6 +905,9 @@ public class LogicBlock extends Block{
+@@ -904,6 +906,9 @@ public class LogicBlock extends Block{
              write.f(accumulator);
          }
  
@@ -33,7 +33,7 @@ index 22a051af22a148f37472f02b743a1de3db502511..ffc4d8d8ad5ec34a4e2e45ed1b744df1
          public void checkReadCode(){
              if(loadBlock != null){
                  loadBlock.run();
-@@ -923,7 +928,9 @@ public class LogicBlock extends Block{
+@@ -924,7 +929,9 @@ public class LogicBlock extends Block{
                  int compl = read.i();
                  byte[] bytes = new byte[compl];
                  read.b(bytes);

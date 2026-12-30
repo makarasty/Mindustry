@@ -5,11 +5,11 @@ Subject: [PATCH] OS(ServerControl): deflate and write autosaves off the main
  thread
 
 ---
- .../src/mindustry/server/ServerControl.java   | 49 +++++++++++++++----
- 1 file changed, 39 insertions(+), 10 deletions(-)
+ .../src/mindustry/server/ServerControl.java   | 67 ++++++++++++++++---
+ 1 file changed, 57 insertions(+), 10 deletions(-)
 
 diff --git a/server/src/mindustry/server/ServerControl.java b/server/src/mindustry/server/ServerControl.java
-index 9a8608e29efcbdf69a03e399f314fad4796829a2..a951f0d134017f9f978c881f861e93445a591ca7 100644
+index 9a8608e29efcbdf69a03e399f314fad4796829a2..c9adb7a98195626df40f8a8624b151edc59b160f 100644
 --- a/server/src/mindustry/server/ServerControl.java
 +++ b/server/src/mindustry/server/ServerControl.java
 @@ -58,6 +58,8 @@ public class ServerControl implements ApplicationListener{
@@ -31,7 +31,7 @@ index 9a8608e29efcbdf69a03e399f314fad4796829a2..a951f0d134017f9f978c881f861e9344
                      int max = Config.autosaveAmount.num();
  
                      //use map file name to make sure it can be saved
-@@ -298,19 +301,45 @@ public class ServerControl implements ApplicationListener{
+@@ -298,20 +301,58 @@ public class ServerControl implements ApplicationListener{
  
                      String fileName = "auto_" + mapName + "_" + date + "." + saveExtension;
                      Fi file = saveDirectory.child(fileName);
@@ -50,18 +50,21 @@ index 9a8608e29efcbdf69a03e399f314fad4796829a2..a951f0d134017f9f978c881f861e9344
 -                        autosaves.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
 -                        for(int i = Math.max(max, 1); i < autosaves.size; i++){
 -                            autosaves.get(i).delete();
--                        }
-+                        var raw = new ByteArrayOutputStream();
-+                        SaveIO.write(new BufferedOutputStream(raw, 1 << 16), new SaveOptions());
-+
-+                        autosaving = true;
++                        //MDTX: in chunks that are freed once written, not one uncompressed copy of the world
++                        var pipe = new mindustryX.WorldDataPipe();
 +                        if(autosaveWriter == null) autosaveWriter = Threads.executor("Autosave", 1);
 +                        autosaveWriter.execute(() -> {
 +                            try{
-+                                //left behind when the process stopped during a write
-+                                saveDirectory.findAll(f -> f.name().startsWith("autotmp_")).each(Fi::delete);
-+                                try(OutputStream os = new arc.util.io.FastDeflaterOutputStream(temp.write(false, 1 << 16))){
-+                                    raw.writeTo(os);
++                                boolean written = pipe.deflate(() -> {
++                                    //left behind when the process stopped during a write
++                                    saveDirectory.findAll(f -> f.name().startsWith("autotmp_auto_")).each(Fi::delete);
++                                    return temp.write(false, 1 << 16);
++                                });
++                                if(!written){
++                                    //the cause is already logged
++                                    temp.delete();
++                                    Core.app.post(() -> err("Autosave failed."));
++                                    return;
 +                                }
 +                                temp.moveTo(file);
 +                                Core.app.post(() -> {
@@ -81,8 +84,31 @@ index 9a8608e29efcbdf69a03e399f314fad4796829a2..a951f0d134017f9f978c881f861e9344
 +                                autosaving = false;
 +                            }
 +                        });
++
++                        autosaving = true;
++                        boolean complete = false;
++                        try{
++                            SaveIO.write(pipe, new SaveOptions());
++                            complete = true;
++                        }finally{
++                            pipe.finish(complete);
+                         }
                      }catch(Throwable e){
-+                        autosaving = false;
-                         err("Autosave failed.", e);
+-                        err("Autosave failed.", e);
++                        err("Error writing autosave.", e);
                      }
                  }
+             }
+@@ -1154,6 +1195,12 @@ public class ServerControl implements ApplicationListener{
+                 return;
+             }
+ 
++            //MDTX: the save being written is the newest one, and rotation may delete the one found now
++            if(autosaving){
++                err("An auto-save is still being written, try again in a moment.");
++                return;
++            }
++
+             //MDTX: was min(), which loaded the oldest one
+             Fi newestSave = saveDirectory.findAll(f -> f.name().startsWith("auto_")).max((a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+ 

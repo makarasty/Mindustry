@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 16:46:51 +0200
+Subject: [PATCH] FIX.S(Net): test that connections without UDP registration
+ time out
+
+---
+ .../src/test/java/PendingConnectionTests.java | 71 +++++++++++++++++++
+ 1 file changed, 71 insertions(+)
+ create mode 100644 tests/src/test/java/PendingConnectionTests.java
+
+diff --git a/tests/src/test/java/PendingConnectionTests.java b/tests/src/test/java/PendingConnectionTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e56731c604a3adfecc038053e510f1496e2f6eb2
+--- /dev/null
++++ b/tests/src/test/java/PendingConnectionTests.java
+@@ -0,0 +1,71 @@
++package arc.net;
++
++import arc.struct.*;
++import arc.util.*;
++import mindustry.net.*;
++import org.junit.jupiter.api.*;
++
++import java.io.*;
++import java.net.*;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++/** A TCP connection that never registers over UDP is not in the connection list, but must time out and close like the others. */
++public class PendingConnectionTests{
++    Server server;
++    int port;
++
++    @BeforeEach
++    void start() throws Exception{
++        try(ServerSocket free = new ServerSocket(0)){
++            port = free.getLocalPort();
++        }
++        server = new Server(41_000, 16_384, new ArcNetProvider.PacketSerializer());
++        server.bind(port, port);
++        Thread thread = new Thread(server, "Test Server");
++        thread.setDaemon(true);
++        thread.start();
++    }
++
++    @AfterEach
++    void stop(){
++        server.stop();
++    }
++
++    Socket connect() throws Exception{
++        Socket socket = new Socket("127.0.0.1", port);
++        socket.setSoTimeout(3000);
++        IntMap<Connection> pending = Reflect.get(Server.class, server, "pendingConnections");
++        for(int i = 0; i < 100 && pending.size == 0; i++) Thread.sleep(20);
++        assertEquals(1, pending.size);
++        pending.values().next().setTimeout(500);
++        return socket;
++    }
++
++    static void assertClosed(Socket socket) throws IOException{
++        try{
++            socket.getInputStream().readAllBytes();
++        }catch(SocketTimeoutException e){
++            fail("the server keeps the connection open");
++        }catch(SocketException ignored){
++            //reset, closed as well
++        }
++    }
++
++    @Test
++    void silentConnectionTimesOut() throws Exception{
++        try(Socket socket = connect()){
++            assertClosed(socket);
++            assertEquals(0, Reflect.<IntMap<Connection>>get(Server.class, server, "pendingConnections").size);
++        }
++    }
++
++    @Test
++    void closingTheServerClosesIt() throws Exception{
++        try(Socket socket = connect()){
++            Reflect.<IntMap<Connection>>get(Server.class, server, "pendingConnections").values().next().setTimeout(0);
++            server.stop();
++            assertClosed(socket);
++        }
++    }
++}

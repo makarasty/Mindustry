@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 16:46:51 +0200
+Subject: [PATCH] FIX.S(ServerControl): 'stop' during the game over countdown
+ no longer blocks the next game over
+
+---
+ server/src/mindustry/server/ServerControl.java | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/server/src/mindustry/server/ServerControl.java b/server/src/mindustry/server/ServerControl.java
+index c9adb7a98195626df40f8a8624b151edc59b160f..595a62a22e77301d29fd9c27930650c3eedca932 100644
+--- a/server/src/mindustry/server/ServerControl.java
++++ b/server/src/mindustry/server/ServerControl.java
+@@ -1407,6 +1407,8 @@ public class ServerControl implements ApplicationListener{
+      */
+     public void cancelPlayTask(){
+         if(lastTask != null) lastTask.cancel();
++        //MDTX: only the cancelled task would reset this; after 'stop' and 'host' the next game over was ignored and no new map loaded
++        inGameOverWait = false;
+     }
+ 
+     /**
+@@ -1423,8 +1425,8 @@ public class ServerControl implements ApplicationListener{
+      * @param run What task to run to load a new world.
+      */
+     public void play(boolean wait, Runnable run){
+-        inGameOverWait = true;
+         cancelPlayTask();
++        inGameOverWait = true;
+ 
+         Runnable reload = () -> {
+             try{
+@@ -1438,10 +1440,11 @@ public class ServerControl implements ApplicationListener{
+                 logic.play();
+ 
+                 reloader.end();
+-                inGameOverWait = false;
+             }catch(MapException e){
+                 err("@: @", e.map.plainName(), e.getMessage());
+                 net.closeServer();
++            }finally{
++                inGameOverWait = false;
+             }
+         };
+ 

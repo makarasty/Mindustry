@@ -1,5 +1,6 @@
 package mindustryX;
 
+import arc.func.*;
 import arc.util.*;
 
 import java.io.*;
@@ -9,7 +10,8 @@ import java.util.zip.*;
 
 /**
  * World data on its way from the main thread, which serializes it, to the thread that deflates it. Every chunk is freed as
- * soon as it is deflated, so a joining player does not cost a full uncompressed copy of the world, nor arrays that double.
+ * soon as it is deflated, so a joining player or an autosave does not cost a full uncompressed copy of the world, nor arrays
+ * that double.
  */
 public class WorldDataPipe extends OutputStream{
     private static final int chunkSize = 1 << 16;
@@ -72,29 +74,7 @@ public class WorldDataPipe extends OutputStream{
                 total[0] += length;
             }
         };
-
-        Throwable error = null;
-        Deflater deflater = new Deflater();
-        try{
-            DeflaterOutputStream out = new DeflaterOutputStream(collect, deflater, chunkSize);
-            //always read to the end, whatever fails: the main thread may be waiting for room
-            for(byte[] chunk; (chunk = chunks.take()) != end; ){
-                waiting.release();
-                if(!needed || error != null) continue;
-                try{
-                    out.write(chunk);
-                }catch(Throwable e){
-                    error = e;
-                }
-            }
-            if(error == null) out.finish();
-        }catch(IOException | InterruptedException e){
-            error = e;
-        }finally{
-            deflater.end();
-        }
-        if(error != null) Log.err("Failed to compress world data", error);
-        if(!needed || !complete || error != null) return null;
+        if(!deflate(needed ? () -> collect : null)) return null;
 
         byte[] result = new byte[total[0]];
         int position = 0;
@@ -102,5 +82,55 @@ public class WorldDataPipe extends OutputStream{
             System.arraycopy(part, 0, result, position, part.length);
         }
         return result;
+    }
+
+    /**
+     * Runs on the deflating thread until {@link #finish}, then closes the target.
+     * @param target opened here, so that a failure to open it does not leave the main thread waiting; null to drop the data.
+     * @return whether all data was written.
+     */
+    public boolean deflate(@Nullable Prov<OutputStream> target){
+        Throwable error = null;
+        boolean interrupted = false;
+        Deflater deflater = null;
+        OutputStream out = null;
+        if(target != null){
+            try{
+                deflater = new Deflater();
+                out = new DeflaterOutputStream(target.get(), deflater, chunkSize);
+            }catch(Throwable e){
+                error = e;
+            }
+        }
+
+        //always read to the end, whatever fails: the main thread may be waiting for room
+        while(true){
+            byte[] chunk;
+            try{
+                chunk = chunks.take();
+            }catch(InterruptedException e){
+                interrupted = true;
+                error = e;
+                continue;
+            }
+            if(chunk == end) break;
+            waiting.release();
+            if(out == null || error != null) continue;
+            try{
+                out.write(chunk);
+            }catch(Throwable e){
+                error = e;
+            }
+        }
+
+        try{
+            if(out != null) out.close();
+        }catch(Throwable e){
+            if(error == null) error = e;
+        }
+        if(deflater != null) deflater.end();
+        if(interrupted) Thread.currentThread().interrupt();
+        if(error != null) Log.err("Failed to write world data", error);
+        return out != null && complete && error == null;
     }
 }

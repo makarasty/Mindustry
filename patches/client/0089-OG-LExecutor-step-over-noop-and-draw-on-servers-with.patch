@@ -54,13 +54,13 @@ index 7d1a8e3022ae787b578ec760f7d681a10ceb857f..62175e7ed1848aa534e40c74296a7863
      public void load(LAssembler builder){
          stop = false;
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 911d6964d3fe958748510b34e58d005d042a7395..22a051af22a148f37472f02b743a1de3db502511 100644
+index 7aaf874195e53d6252be8842cfeea95ae79cbba9..4c01c67b427216f69bb26f805821d327f346509c 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-@@ -597,7 +597,13 @@ public class LogicBlock extends Block{
- 
+@@ -598,7 +598,13 @@ public class LogicBlock extends Block{
                  running = true;
                  boolean waited = false;
+                 float before = accumulator;
 +                //MDTX: step over instructions that do nothing here without dispatching them (most player code is draw)
 +                boolean skip = executor.prepareSkip();
                  while(accumulator >= 1f){

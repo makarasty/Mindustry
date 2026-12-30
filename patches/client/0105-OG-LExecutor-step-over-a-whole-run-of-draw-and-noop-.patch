@@ -4,13 +4,13 @@ Date: Wed, 14 Oct 2026 16:57:23 +0300
 Subject: [PATCH] OG(LExecutor): step over a whole run of draw and noop at once
 
 ---
- core/src/mindustry/logic/LExecutor.java       | 31 ++++++++---
+ core/src/mindustry/logic/LExecutor.java       | 32 +++++++--
  .../world/blocks/logic/LogicBlock.java        |  5 +-
- tests/src/test/java/LogicSkipTests.java       | 51 +++++++++++++++++++
- 3 files changed, 78 insertions(+), 9 deletions(-)
+ tests/src/test/java/LogicSkipTests.java       | 70 +++++++++++++++++++
+ 3 files changed, 98 insertions(+), 9 deletions(-)
 
 diff --git a/core/src/mindustry/logic/LExecutor.java b/core/src/mindustry/logic/LExecutor.java
-index 62175e7ed1848aa534e40c74296a78633e276c0a..6b56e2a5ce831d0a937efe9dc59e7e490c0ccdc0 100644
+index 62175e7ed1848aa534e40c74296a78633e276c0a..d4c3545a46eb58b670ae798af1510a37136c3e7c 100644
 --- a/core/src/mindustry/logic/LExecutor.java
 +++ b/core/src/mindustry/logic/LExecutor.java
 @@ -125,6 +125,8 @@ public class LExecutor{
@@ -22,7 +22,7 @@ index 62175e7ed1848aa534e40c74296a78633e276c0a..6b56e2a5ce831d0a937efe9dc59e7e49
      private boolean anyNoop;
      private LInstruction[] noopOf;
  
-@@ -138,20 +140,35 @@ public class LExecutor{
+@@ -138,20 +140,36 @@ public class LExecutor{
                  Class<?> type = instructions[i].getClass();
                  anyNoop |= noop[i] = type == NoopI.class || (headless && type == DrawI.class);
              }
@@ -48,7 +48,8 @@ index 62175e7ed1848aa534e40c74296a78633e276c0a..6b56e2a5ce831d0a937efe9dc59e7e49
 -            counter.numval = c + 1;
 -            return true;
 +        if(c < noop.length){
-+            int n = Math.min(noopRun[(int)c], max);
++            //adding 1 several times to a fraction can round differently from adding the sum
++            int n = Math.min(noopRun[(int)c], c == (int)c ? max : Math.min(max, 1));
 +            if(n > 0){
 +                counter.isobj = false;
 +                counter.numval = c + n;
@@ -66,10 +67,10 @@ index 62175e7ed1848aa534e40c74296a78633e276c0a..6b56e2a5ce831d0a937efe9dc59e7e49
  
      /** Loads with a specified assembler. Resets all variables. */
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 5a6fc849e274823f1d3c89949d41f23089b8f226..5684419dc724e8585c50b825f5ef3991fdc45d47 100644
+index 91898ed0de0dc73430601ec2e10939aeb60cb2dc..3e02b53ced2f30a8920c74abc0a7ab658d96ba0e 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-@@ -607,8 +607,9 @@ public class LogicBlock extends Block{
+@@ -608,8 +608,9 @@ public class LogicBlock extends Block{
                  //MDTX: step over instructions that do nothing here without dispatching them (most player code is draw)
                  boolean skip = executor.prepareSkip();
                  while(accumulator >= 1f){
@@ -82,10 +83,36 @@ index 5a6fc849e274823f1d3c89949d41f23089b8f226..5684419dc724e8585c50b825f5ef3991
                      }
                      executor.runOnce();
 diff --git a/tests/src/test/java/LogicSkipTests.java b/tests/src/test/java/LogicSkipTests.java
-index d5f5ae2ea59f27e34472865e3ce1d1381d628a22..b5d288e4dba5f10f664b285e8c6829d09bdf1487 100644
+index d5f5ae2ea59f27e34472865e3ce1d1381d628a22..360e7a1252d25edeede091f5ebe0efb170f42af8 100644
 --- a/tests/src/test/java/LogicSkipTests.java
 +++ b/tests/src/test/java/LogicSkipTests.java
-@@ -83,4 +83,55 @@ public class LogicSkipTests{
+@@ -74,6 +74,25 @@ public class LogicSkipTests{
+         }
+     }
+ 
++    /** Adding 1 several times rounds differently from adding the sum: the counter goes 0.99.. -> 2 -> 3 and never runs instruction 1. */
++    @Test
++    void fractionalCounterRoundsAsSingleSteps(){
++        for(double start : new double[]{Math.nextDown(1d), Math.nextDown(2d), 0.1, 1.7}){
++            LExecutor plain = load("noop\nnoop\nop add n n 1\nnoop\nnoop\nop add m m 1"), batch = load("noop\nnoop\nop add n n 1\nnoop\nnoop\nop add m m 1");
++            plain.counter.numval = batch.counter.numval = start;
++            for(int i = 0; i < 40; i++) plain.runOnce();
++            batch.prepareSkip();
++            for(int left = 40; left > 0; ){
++                int skipped = batch.skipNoops(left);
++                if(skipped == 0) batch.runOnce();
++                left -= Math.max(skipped, 1);
++            }
++            for(String name : new String[]{"n", "m", "@counter"}){
++                assertEquals(plain.optionalVar(name).numval, batch.optionalVar(name).numval, name + " from " + start);
++            }
++        }
++    }
++
+     @Test
+     void reloadedCodeIsRechecked(){
+         LExecutor exec = load("draw rect 0 0 1 1\nop add n n 1");
+@@ -83,4 +102,55 @@ public class LogicSkipTests{
          exec.load(LAssembler.assemble("op add n n 1", true));
          assertFalse(exec.prepareSkip(), "nothing to skip");
      }

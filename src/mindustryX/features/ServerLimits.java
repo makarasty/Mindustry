@@ -1,7 +1,6 @@
 package mindustryX.features;
 
 import arc.*;
-import arc.struct.*;
 import mindustry.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
@@ -27,8 +26,6 @@ public class ServerLimits{
     /** Factor applied to the instruction accumulator of every player processor in this tick. */
     public static float logicScale = 1f;
 
-    private static Seq<UnitType> uncapped;
-
     public static void init(){
         load();
         Events.run(Trigger.beforeGameUpdate, () -> {
@@ -45,11 +42,12 @@ public class ServerLimits{
 
     public static boolean unitsAllowed(Team team){
         if(teamUnits <= 0) return true;
-        if(uncapped == null) uncapped = Vars.content.units().select(t -> !t.useUnitCap);
         //unitCount is updated on every add and remove, unlike units, which is rebuilt once per tick
         TeamData data = team.data();
         int count = data.unitCount - data.players.count(p -> !p.dead());
-        for(UnitType type : uncapped) count -= data.countType(type);
+        for(UnitType type : Vars.content.units()){
+            if(!type.useUnitCap) count -= data.countType(type);
+        }
         return count < teamUnits;
     }
 }

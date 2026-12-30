@@ -5,11 +5,13 @@ Subject: [PATCH] OS(NetServer): send the 6 s block snapshot in 30 slices
  instead of one burst
 
 ---
- core/src/mindustry/core/NetServer.java | 55 +++++++++++++++++++++++++-
- 1 file changed, 53 insertions(+), 2 deletions(-)
+ core/src/mindustry/core/NetServer.java        | 58 +++++++++++++++-
+ .../test/java/BlockSnapshotSliceTests.java    | 68 +++++++++++++++++++
+ 2 files changed, 124 insertions(+), 2 deletions(-)
+ create mode 100644 tests/src/test/java/BlockSnapshotSliceTests.java
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..15125232c60a6807ec48567c23810bf98f6b42a0 100644
+index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..251c748c85eebdafe685630db9210b00aeab19d9 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
 @@ -54,6 +54,11 @@ public class NetServer implements ApplicationListener{
@@ -19,21 +21,24 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..15125232c60a6807ec48567c23810bf9
 +    private static final int blockSyncSlices = 30;
 +    private static final Timekeeper blockSliceTime = Timekeeper.ofSeconds(6f / blockSyncSlices);
 +    private final Seq<Building> blockSyncQueue = new Seq<>();
-+    private int blockSyncIndex, blockSyncSlice;
++    private int blockSyncSlice;
 +
      public Administration admins = new Administration();
      public CommandHandler clientCommands = new CommandHandler("/");
      public TeamAssigner assigner = (player, players) -> {
-@@ -138,6 +143,8 @@ public class NetServer implements ApplicationListener{
+@@ -138,6 +143,11 @@ public class NetServer implements ApplicationListener{
      public long snapshotSyncTime;
  
      public NetServer(){
 +        //MDTX: buildings of the previous map still look valid on their own old tiles
-+        Events.on(WorldLoadEvent.class, e -> blockSyncQueue.clear());
++        Events.on(WorldLoadEvent.class, e -> {
++            blockSyncQueue.clear();
++            blockSyncSlice = 0;
++        });
  
          net.handleServer(Connect.class, (con, connect) -> {
              Events.fire(new ConnectionEvent(con));
-@@ -1158,6 +1165,46 @@ public class NetServer implements ApplicationListener{
+@@ -1158,6 +1168,46 @@ public class NetServer implements ApplicationListener{
          }
      }
  
@@ -42,20 +47,20 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..15125232c60a6807ec48567c23810bf9
 +    void writeBlockSnapshotSlice() throws IOException{
 +        if(!blockSliceTime.poll()) return;
 +
-+        if(blockSyncIndex >= blockSyncQueue.size){
++        if(blockSyncSlice == 0){
 +            blockSyncQueue.clear();
-+            blockSyncIndex = 0;
 +            for(var team : state.teams.present){
 +                blockSyncQueue.addAll(indexer.getFlagged(team.team, BlockFlag.synced));
 +            }
-+            blockSyncSlice = (blockSyncQueue.size + blockSyncSlices - 1) / blockSyncSlices;
 +        }
 +
 +        syncStream.reset();
 +        short sent = 0;
-+        int end = Math.min(blockSyncIndex + blockSyncSlice, blockSyncQueue.size);
-+        for(; blockSyncIndex < end; blockSyncIndex++){
-+            var build = blockSyncQueue.get(blockSyncIndex);
++        //always 30 slices, some of them empty, so that few buildings are not sent more often
++        int start = blockSyncQueue.size * blockSyncSlice / blockSyncSlices, end = blockSyncQueue.size * (blockSyncSlice + 1) / blockSyncSlices;
++        blockSyncSlice = (blockSyncSlice + 1) % blockSyncSlices;
++        for(int i = start; i < end; i++){
++            var build = blockSyncQueue.get(i);
 +            if(!build.isValid()) continue;
 +            sent++;
 +
@@ -80,7 +85,7 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..15125232c60a6807ec48567c23810bf9
      public void writeStateSnapshot() throws IOException{
          byte tps = (byte)Math.min(Core.graphics.getFramesPerSecond(), 255);
          syncStream.reset();
-@@ -1379,8 +1426,12 @@ public class NetServer implements ApplicationListener{
+@@ -1379,8 +1429,12 @@ public class NetServer implements ApplicationListener{
              }
  
  
@@ -95,3 +100,77 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..15125232c60a6807ec48567c23810bf9
              }
  
              if(Groups.player.size() > 0 && buildHealthChanged.size > 0 && healthSyncTime.poll()){
+diff --git a/tests/src/test/java/BlockSnapshotSliceTests.java b/tests/src/test/java/BlockSnapshotSliceTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..245f506cd4ae78944494cf91ded3ee34cf0fff45
+--- /dev/null
++++ b/tests/src/test/java/BlockSnapshotSliceTests.java
+@@ -0,0 +1,68 @@
++package mindustry.core;
++
++import arc.struct.*;
++import arc.util.*;
++import mindustry.game.*;
++import mindustry.gen.*;
++import mindustry.net.*;
++import mindustry.world.*;
++import mindustry.world.meta.*;
++import org.junit.jupiter.api.*;
++
++import java.lang.reflect.*;
++
++import static mindustry.Vars.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++/** Every synced building is sent exactly once per 30 slices (6 s), however few or many there are. */
++public class BlockSnapshotSliceTests{
++    static Net oldNet;
++    static int sent, largest;
++
++    @BeforeAll
++    static void init() throws Exception{
++        Class.forName("ApplicationTests").getMethod("launchApplication").invoke(null);
++        oldNet = net;
++        net = new Net((Net.NetProvider)Proxy.newProxyInstance(BlockSnapshotSliceTests.class.getClassLoader(), new Class[]{Net.NetProvider.class}, (proxy, method, args) -> {
++            if(method.getName().equals("sendAllServer") && args[0] instanceof BlockSnapshotCallPacket p){
++                sent += p.amount;
++                largest = Math.max(largest, p.amount);
++            }
++            return method.getReturnType() == Iterable.class ? new Seq<NetConnection>() : null;
++        }));
++        net.host(0);
++    }
++
++    @AfterAll
++    static void restore(){
++        net = oldNet;
++    }
++
++    @Test
++    void everyBuildingOncePerCycle() throws Exception{
++        Block synced = content.blocks().find(b -> b.size == 1 && b.flags.contains(BlockFlag.synced) && b.update && !b.isStatic());
++        Field time = NetServer.class.getDeclaredField("blockSliceTime");
++        time.setAccessible(true);
++
++        for(int amount : new int[]{0, 1, 7, 30, 31, 45, 100}){
++            state.rules = new Rules();
++            Tiles tiles = world.resize(32, 32);
++            world.beginMapLoad();
++            tiles.fill();
++            world.endMapLoad();
++            for(int i = 0; i < amount; i++) world.tile(1 + i % 28, 1 + i / 28).setBlock(synced, Team.sharded);
++            state.teams.updateTeamStats();
++            assertEquals(amount, indexer.getFlagged(Team.sharded, BlockFlag.synced).size);
++
++            for(int cycle = 1; cycle <= 3; cycle++){
++                sent = largest = 0;
++                for(int i = 0; i < 30; i++){
++                    Reflect.set(Timekeeper.class, time.get(null), "lastTime", 0L);
++                    netServer.writeBlockSnapshotSlice();
++                }
++                assertEquals(amount, sent, amount + " buildings, cycle " + cycle);
++                assertTrue(largest <= (amount + 29) / 30, "spread evenly");
++            }
++        }
++    }
++}

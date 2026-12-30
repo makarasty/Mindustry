@@ -92,8 +92,8 @@ main-thread stall is also a ping spike: a client's ping is answered from the ser
 | Patch | Change | Why it is safe | Checked by |
 |---|---|---|---|
 | 0106 `OS(NetServer)` | World data is serialized on the main thread and deflated and sent on one "World Data" thread. It goes there in 64 KB chunks (`WorldDataPipe`) that are freed once deflated. | Packets sent meanwhile reach the client before the world; a loading client queues normal ones and replays them after loading, and they already overtake a stream being sent. One thread keeps world streams in order. | Foo's Client (v160.5) join and `/sync` on stressA |
-| 0107 `OS(NetServer)` | The 6 s block snapshot goes out in 30 slices 0.2 s apart. | Each building is still sent once per 6 s; the client applies entries independently. Buildings placed during a cycle wait for the next one; the queue is cleared on world load. | the same client session, no "Skipping block snapshot" |
-| 0108 `OS(ServerControl)` | Autosave serializes on the main thread, deflates and writes on an "Autosave" thread into `autotmp_*`, then moves the file. The next autosave waits for the last write. | Bytes captured on the main thread; rotation and `loadautosave` only see `auto_*` files. | local server, two autosaves and rotation |
+| 0107 `OS(NetServer)` | The 6 s block snapshot goes out in 30 slices 0.2 s apart. | Each building is still sent once per 6 s, always in 30 slices (before v160.9 one building alone went out every 0.2 s); the client applies entries independently. Buildings placed during a cycle wait for the next one; the queue is cleared on world load. | the same client session, no "Skipping block snapshot" |
+| 0108 `OS(ServerControl)` | Autosave serializes on the main thread, deflates and writes on an "Autosave" thread into `autotmp_auto_*`, then moves the file; the data passes through `WorldDataPipe` as well. The next autosave waits for the last write. | Bytes captured on the main thread; rotation and `loadautosave` only see `auto_*` files. | local server, two autosaves and rotation |
 
 | 0109 `OG(PhysicsProcess)` | Unit collisions are resolved while walking the body tree, without first copying the overlaps into a list (40% of the physics thread was that copy). | Same pairs in the same order: the query rect is passed by value and each body sits in the tree once, so it is checked before anything moves it. | hash on `stack` (900 ticks) and `war` (600 ticks); a mutant that visits a node's own bodies before its children diverges from tick 1 |
 
@@ -119,6 +119,20 @@ thread waits. On a world with 48,000 buildings (13.6 MB raw, 9.8 MB deflated) si
 of 400 MB instead of 480 MB (`-Xmx`, steps of 20 to 30 MB). The bytes sent are the same, and so is
 the main-thread time (one join 67 to 73 ms, single runs). `WorldDataPipeTests` covers the pipe.
 
+Bugs found by looking for the same mistakes elsewhere, each with a test that failed before unless noted:
+
+- 0108: an autosave kept the whole uncompressed world, like 0106 did. The world above saves in a 360 MB heap, before
+  it needed 390 MB (two runs each).
+- 0107: with fewer than 30 synced buildings a cycle ended early and began again at once, up to 30 times too often.
+- 0113 `FIX.S(ServerControl)`: `stop` during the countdown after a game over left `inGameOverWait` set, so after
+  `host` the next game over was ignored and the server stayed on the finished map (checked with a script on the jar).
+- Arc 0012 `FIX.S(arcnet)`: a TCP connection that never registers over UDP was in no list with a timeout, and kept its
+  socket and buffers (about 57 KB) forever. 0114 holds the test.
+- 0105: a run of skipped instructions could round a fractional `@counter` differently from single steps.
+- 0087: a processor ending in `wait 0` was free of the `logicBudget`. It now counts what it ran before the wait.
+- 0082, 0090: a block with a forced team changed team without invalidating cached links; bridge blocks that came with
+  a map stayed referenced after it.
+
 `TickBench` follows the changed `ControlPathfinder.run()`: requests to recalculate are collected in a set first.
 
 - State-identical check, v160.9 with and without 0081 to 0109: `stressA` (chaos 1), `stressC` (chaos 2), `war`, `stack`,
@@ -134,7 +148,8 @@ the main-thread time (one join 67 to 73 ms, single runs). `WorldDataPipeTests` c
 ```
 cd work && ./gradlew core:kaptKotlin --rerun tests:test --tests UnitTreeTests --tests ServerLimitsTests --tests LogicSkipTests \
   --tests PathfinderRefreshTests --tests SettingsSaveTests --tests UnloaderSkipTests --tests LAssemblerConstTests --tests LogicCompressTests \
-  --tests PausedPathfinderTests --tests WorldDataPipeTests
+  --tests PausedPathfinderTests --tests WorldDataPipeTests --tests '*BlockSnapshotSliceTests' \
+  --tests '*LinkCacheTests' --tests '*PendingConnectionTests'
 ```
 
 then the hash A/B on the bench saves and the mutant matrix in `scripts/perf/README.md`.

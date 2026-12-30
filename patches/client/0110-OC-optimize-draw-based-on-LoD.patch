@@ -71,7 +71,7 @@ index 50e73c5b7eb9c029c26a09a700fac4298b9d16da..764e9426bb79c2c5d134a56e42f62666
          && (RenderExt.blockRenderLevel > 1 || LogicExt.currentBuilding == null);
      }
 diff --git a/core/src/mindustry/entities/comp/BuildingComp.java b/core/src/mindustry/entities/comp/BuildingComp.java
-index 57f01629af5f3801250ac44fc5328ce35a3fc41f..ccff4e9c594cf3ee8bce8dd8beaec5d889aa67e5 100644
+index d8e88216e2d4e5264475e9fc4a40606ce5c1a06a..290702ad63866e588a20387a64dbcb3a0f7ad200 100644
 --- a/core/src/mindustry/entities/comp/BuildingComp.java
 +++ b/core/src/mindustry/entities/comp/BuildingComp.java
 @@ -1241,10 +1241,10 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc,
@@ -465,10 +465,10 @@ index 16fc618d7b139d7efd6ff6be4f89987ab245ed02..ef7ac01e73474dcabc54e32bbd4a5d0b
                  Draw.rect(topRegion, x, y, rotdeg());
              }
 diff --git a/core/src/mindustry/world/blocks/distribution/ItemBridge.java b/core/src/mindustry/world/blocks/distribution/ItemBridge.java
-index 84c348b2303e874d9df66b92eb79e38cee4d84e4..a3ce9a80265994e1cc0cef03e1dac93fbe5d4154 100644
+index 9399617a3b8b2c75688f1189485a371d817fc0ed..6bfb9faa7a164a48262f096b1903a98103826e05 100644
 --- a/core/src/mindustry/world/blocks/distribution/ItemBridge.java
 +++ b/core/src/mindustry/world/blocks/distribution/ItemBridge.java
-@@ -415,9 +415,9 @@ public class ItemBridge extends Block{
+@@ -421,9 +421,9 @@ public class ItemBridge extends Block{
              super.draw();
  
              //draw each item this bridge have
@@ -480,7 +480,7 @@ index 84c348b2303e874d9df66b92eb79e38cee4d84e4..a3ce9a80265994e1cc0cef03e1dac93f
                  int loti = 0;
                  for(int iid = 0; iid < items.length(); iid++){
                      for(int itemid = 1; itemid <= items.get(iid); itemid++){
-@@ -597,4 +597,4 @@ public class ItemBridge extends Block{
+@@ -603,4 +603,4 @@ public class ItemBridge extends Block{
              return checkAccept(source, world.tile(link));
          }
      }
