@@ -140,7 +140,7 @@ Weak spots of the original code, closed on 2026-12-30 (tests `SharedWorldDataTes
   share one copy (one per team with fog); only the few bytes about the player differ. The zlib stream is joined from
   parts, clients read it as before.
 - 0115 `FIX.S(Pathfinder)`: an error that came back in every iteration skipped the sleep: 925,000 errors in 1.5 s on
-  one core, now 6.
+  one core, now one every 250 ms.
 - 0116 `FIX.S(Administration)`: kicks that are over and addresses seen once were kept forever.
 - 0117 `FIX.S(ServerControl)`: one reset connection ended the command socket until a restart (checked with a script).
 - Arc 0012: a connection accepted while the server closes is closed too.
