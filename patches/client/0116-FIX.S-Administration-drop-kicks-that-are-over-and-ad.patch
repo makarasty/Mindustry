@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:26:20 +0200
+Subject: [PATCH] FIX.S(Administration): drop kicks that are over and addresses
+ that never came back
+
+---
+ core/src/mindustry/net/Administration.java    | 18 +++++-
+ .../test/java/AdministrationCleanupTests.java | 55 +++++++++++++++++++
+ 2 files changed, 72 insertions(+), 1 deletion(-)
+ create mode 100644 tests/src/test/java/AdministrationCleanupTests.java
+
+diff --git a/core/src/mindustry/net/Administration.java b/core/src/mindustry/net/Administration.java
+index 168844b295656647c734dcedaaba219dd71457f9..b9fadde81d713547b698b5c1d18d62b063054773 100644
+--- a/core/src/mindustry/net/Administration.java
++++ b/core/src/mindustry/net/Administration.java
+@@ -36,6 +36,7 @@ public class Administration{
+ 
+     private boolean modified, loaded;
+     private ObjectMap<String, IdEncounterInfo> encounteredIDsForIp = new ObjectMap<>();
++    private long lastEncounterCleanup;
+ 
+     public Administration(){
+         load();
+@@ -114,6 +115,11 @@ public class Administration{
+ 
+     /** Sets up kick duration for a player. */
+     public void handleKicked(String uuid, String ip, long duration){
++        //MDTX: kicks that are over mean nothing, and were kept in the settings forever
++        var kicks = kickedIPs.values();
++        while(kicks.hasNext()){
++            if(kicks.next() < Time.millis()) kicks.remove();
++        }
+         kickedIPs.put(ip, Math.max(kickedIPs.get(ip, 0L), Time.millis() + duration));
+ 
+         PlayerInfo info = getInfo(uuid);
+@@ -298,9 +304,19 @@ public class Administration{
+     public boolean checkUuidChanges(String address, String uuid){
+         if(Config.uuidChangeLimit.num() <= 1) return false;
+ 
++        long period = 1000L * 60 * 60 * Config.uuidChangeTimePeriod.num();
++        //MDTX: an address that never came back was kept until the restart
++        if(Time.timeSinceMillis(lastEncounterCleanup) > period){
++            lastEncounterCleanup = Time.millis();
++            var infos = encounteredIDsForIp.values();
++            while(infos.hasNext()){
++                if(Time.timeSinceMillis(infos.next().initialTime) > period) infos.remove();
++            }
++        }
++
+         var set = encounteredIDsForIp.get(address, IdEncounterInfo::new);
+         //clear encountered list every hour
+-        if(Time.timeSinceMillis(set.initialTime) > 1000L * 60 * 60 * Config.uuidChangeTimePeriod.num()){
++        if(Time.timeSinceMillis(set.initialTime) > period){
+             set.ids.clear();
+             set.initialTime = Time.millis();
+         }
+diff --git a/tests/src/test/java/AdministrationCleanupTests.java b/tests/src/test/java/AdministrationCleanupTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..b6f212c852503c5d0f4cc4a71821e8531beaf509
+--- /dev/null
++++ b/tests/src/test/java/AdministrationCleanupTests.java
+@@ -0,0 +1,55 @@
++import arc.struct.*;
++import arc.util.*;
++import mindustry.net.*;
++import org.junit.jupiter.api.*;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++/** Records that mean nothing any more are dropped instead of being kept forever. */
++public class AdministrationCleanupTests{
++    Administration admins;
++
++    @BeforeAll
++    static void init(){
++        ApplicationTests.launchApplication();
++    }
++
++    @BeforeEach
++    void create(){
++        admins = new Administration();
++        admins.kickedIPs.clear();
++    }
++
++    @Test
++    void kicksThatAreOver(){
++        for(int i = 0; i < 50; i++) admins.handleKicked("a" + i, "10.0.0." + i, -1000);
++        admins.handleKicked("b", "10.0.1.1", 60_000);
++        admins.handleKicked("c", "10.0.1.2", 60_000);
++        assertEquals(2, admins.kickedIPs.size);
++        assertTrue(admins.getKickTime("other", "10.0.1.1") > Time.millis());
++
++        //also with what the settings give back after a restart
++        admins.forceSave();
++        admins = new Administration();
++        assertEquals(2, admins.kickedIPs.size);
++        admins.handleKicked("d", "10.0.1.3", 60_000);
++        assertEquals(3, admins.kickedIPs.size);
++        admins.kickedIPs.clear();
++    }
++
++    @Test
++    void addressesThatNeverCameBack(){
++        for(int i = 0; i < 50; i++) admins.checkUuidChanges("10.0.0." + i, "a" + i);
++        ObjectMap<String, Object> encountered = Reflect.get(Administration.class, admins, "encounteredIDsForIp");
++        assertEquals(50, encountered.size);
++        long old = Time.millis() - 1000L * 60 * 60 * 24;
++        for(Object info : encountered.values()) Reflect.set(info.getClass(), info, "initialTime", old);
++        try{
++            Reflect.set(Administration.class, admins, "lastEncounterCleanup", old);
++        }catch(RuntimeException ignored){
++            //not there before the cleanup was
++        }
++        admins.checkUuidChanges("10.0.1.1", "b");
++        assertEquals(1, encountered.size);
++    }
++}

@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:26:20 +0200
+Subject: [PATCH] FIX.S(Pathfinder): an error that repeats no longer keeps the
+ pathfinder threads busy
+
+---
+ core/src/mindustry/ai/ControlPathfinder.java  |  6 +++
+ core/src/mindustry/ai/Pathfinder.java         |  6 +++
+ tests/src/test/java/PathfinderErrorTests.java | 46 +++++++++++++++++++
+ 3 files changed, 58 insertions(+)
+ create mode 100644 tests/src/test/java/PathfinderErrorTests.java
+
+diff --git a/core/src/mindustry/ai/ControlPathfinder.java b/core/src/mindustry/ai/ControlPathfinder.java
+index a3011c4350c5d2ca7474c5eb8ee33ee148fd28ab..88b8d22495b37ff53c1d4fc4d9414a89de2a7e7b 100644
+--- a/core/src/mindustry/ai/ControlPathfinder.java
++++ b/core/src/mindustry/ai/ControlPathfinder.java
+@@ -1651,6 +1651,12 @@ public class ControlPathfinder implements Runnable{
+             }catch(Throwable e){
+                 if(!invalidated){
+                     Log.err(e);
++                    //MDTX: the sleep above was skipped; an error that repeats must not use a whole core and fill the log
++                    try{
++                        Thread.sleep(250);
++                    }catch(InterruptedException stop){
++                        return;
++                    }
+                 }else{
+                     //This pathfinder is done, don't bother doing any tasks
+                     return;
+diff --git a/core/src/mindustry/ai/Pathfinder.java b/core/src/mindustry/ai/Pathfinder.java
+index 3cc632c096efdba6e5362158b711301d8ac8eaf5..f684dcb95a9b3ecee9cc1225ea0d76c70368adab 100644
+--- a/core/src/mindustry/ai/Pathfinder.java
++++ b/core/src/mindustry/ai/Pathfinder.java
+@@ -359,6 +359,12 @@ public class Pathfinder implements Runnable{
+                 }
+             }catch(Throwable e){
+                 e.printStackTrace();
++                //MDTX: the sleep above was skipped; an error that repeats must not use a whole core and fill the log
++                try{
++                    Thread.sleep(250);
++                }catch(InterruptedException stop){
++                    return;
++                }
+             }
+         }
+     }
+diff --git a/tests/src/test/java/PathfinderErrorTests.java b/tests/src/test/java/PathfinderErrorTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..693fa8f909b17a83211c3d1f37def7966273ec1a
+--- /dev/null
++++ b/tests/src/test/java/PathfinderErrorTests.java
+@@ -0,0 +1,46 @@
++import arc.util.*;
++import mindustry.ai.*;
++import mindustry.core.GameState.*;
++import org.junit.jupiter.api.*;
++import org.junit.jupiter.params.*;
++import org.junit.jupiter.params.provider.*;
++
++import java.util.concurrent.atomic.*;
++
++import static mindustry.Vars.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++/** An error that comes back in every iteration of a pathfinder thread must not turn it into a busy loop. */
++public class PathfinderErrorTests{
++
++    @BeforeAll
++    static void init(){
++        ApplicationTests.launchApplication();
++    }
++
++    @ParameterizedTest
++    @ValueSource(booleans = {false, true})
++    void repeatedErrorDoesNotSpin(boolean control){
++        world.loadMap(ApplicationTests.testMap);
++        state.set(State.playing);
++        Object finder = control ? controlPath : pathfinder;
++        TaskQueue queue = Reflect.get(finder.getClass(), finder, "queue");
++        AtomicInteger errors = new AtomicInteger();
++        AtomicBoolean stop = new AtomicBoolean();
++        RuntimeException error = new RuntimeException("test", null, false, false){};
++        queue.post(new Runnable(){
++            @Override
++            public void run(){
++                if(stop.get()) return;
++                queue.post(this);
++                errors.incrementAndGet();
++                throw error;
++            }
++        });
++        Threads.sleep(1500);
++        stop.set(true);
++        assertTrue(errors.get() > 0, "the thread runs");
++        assertTrue(errors.get() < 20, errors.get() + " errors in 1.5 s");
++        logic.reset();
++    }
++}

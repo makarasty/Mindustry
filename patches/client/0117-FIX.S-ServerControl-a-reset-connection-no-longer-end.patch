@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 19:26:20 +0200
+Subject: [PATCH] FIX.S(ServerControl): a reset connection no longer ends the
+ command socket
+
+---
+ .../src/mindustry/server/ServerControl.java   | 23 +++++++++++--------
+ 1 file changed, 14 insertions(+), 9 deletions(-)
+
+diff --git a/server/src/mindustry/server/ServerControl.java b/server/src/mindustry/server/ServerControl.java
+index 595a62a22e77301d29fd9c27930650c3eedca932..db5f4280d6bbcb73956e38f4db676077bfb1ecbe 100644
+--- a/server/src/mindustry/server/ServerControl.java
++++ b/server/src/mindustry/server/ServerControl.java
+@@ -1486,14 +1486,19 @@ public class ServerControl implements ApplicationListener{
+                     serverSocket.bind(new InetSocketAddress(Config.socketInputAddress.string(), Config.socketInputPort.num()));
+                     while(true){
+                         Socket client = serverSocket.accept();
+-                        client.setTcpNoDelay(true);
+-                        info("&lkReceived command socket connection: &fi@", serverSocket.getLocalSocketAddress());
+-                        BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()));
+-                        socketOutput = new PrintWriter(client.getOutputStream(), true);
+-                        String line;
+-                        while(client.isConnected() && (line = in.readLine()) != null){
+-                            String result = line;
+-                            Core.app.post(() -> handleCommandString(result));
++                        //MDTX: a client that resets its connection must not end the loop, no other one could connect until a restart
++                        try(client){
++                            client.setTcpNoDelay(true);
++                            info("&lkReceived command socket connection: &fi@", serverSocket.getLocalSocketAddress());
++                            BufferedReader in = new BufferedReader(new InputStreamReader(client.getInputStream()));
++                            socketOutput = new PrintWriter(client.getOutputStream(), true);
++                            String line;
++                            while(client.isConnected() && (line = in.readLine()) != null){
++                                String result = line;
++                                Core.app.post(() -> handleCommandString(result));
++                            }
++                        }catch(IOException e){
++                            Log.debug("Command socket: @", e);
+                         }
+                         info("&lkLost command socket connection: &fi@", serverSocket.getLocalSocketAddress());
+                         socketOutput = null;
+@@ -1501,7 +1506,7 @@ public class ServerControl implements ApplicationListener{
+                 }catch(BindException b){
+                     err("Command input socket already in use. Is another instance of the server running?");
+                 }catch(IOException e){
+-                    if(!e.getMessage().equals("Socket closed") && !e.getMessage().equals("Connection reset")){
++                    if(!"Socket closed".equals(e.getMessage())){
+                         err("Terminating socket server.");
+                         err(e);
+                     }

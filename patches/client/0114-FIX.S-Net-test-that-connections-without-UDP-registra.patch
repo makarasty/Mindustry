@@ -5,16 +5,16 @@ Subject: [PATCH] FIX.S(Net): test that connections without UDP registration
  time out
 
 ---
- .../src/test/java/PendingConnectionTests.java | 71 +++++++++++++++++++
- 1 file changed, 71 insertions(+)
+ .../src/test/java/PendingConnectionTests.java | 84 +++++++++++++++++++
+ 1 file changed, 84 insertions(+)
  create mode 100644 tests/src/test/java/PendingConnectionTests.java
 
 diff --git a/tests/src/test/java/PendingConnectionTests.java b/tests/src/test/java/PendingConnectionTests.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..e56731c604a3adfecc038053e510f1496e2f6eb2
+index 0000000000000000000000000000000000000000..b212dbe30d1db7ae0e0e80403d8ce897fc01d77c
 --- /dev/null
 +++ b/tests/src/test/java/PendingConnectionTests.java
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,84 @@
 +package arc.net;
 +
 +import arc.struct.*;
@@ -82,6 +82,19 @@ index 0000000000000000000000000000000000000000..e56731c604a3adfecc038053e510f149
 +        try(Socket socket = connect()){
 +            Reflect.<IntMap<Connection>>get(Server.class, server, "pendingConnections").values().next().setTimeout(0);
 +            server.stop();
++            assertClosed(socket);
++        }
++    }
++
++    @Test
++    void connectionAcceptedWhileTheServerClosesIsClosed() throws Exception{
++        server.setConnectFilter(address -> {
++            new Thread(server::close).start();
++            Threads.sleep(300);
++            return true;
++        });
++        try(Socket socket = new Socket("127.0.0.1", port)){
++            socket.setSoTimeout(3000);
 +            assertClosed(socket);
 +        }
 +    }

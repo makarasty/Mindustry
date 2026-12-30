@@ -11,10 +11,10 @@ Subject: [PATCH] OS(NetServer): send the 6 s block snapshot in 30 slices
  create mode 100644 tests/src/test/java/BlockSnapshotSliceTests.java
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..251c748c85eebdafe685630db9210b00aeab19d9 100644
+index 8d5e0454b0d566f8b781e10da39b85e0bc9a4a47..84e4154c034ff0fd36cbc4588ba2849114271eaf 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
-@@ -54,6 +54,11 @@ public class NetServer implements ApplicationListener{
+@@ -55,6 +55,11 @@ public class NetServer implements ApplicationListener{
  
      private java.util.concurrent.ExecutorService worldDeflater;
  
@@ -26,7 +26,7 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..251c748c85eebdafe685630db9210b00
      public Administration admins = new Administration();
      public CommandHandler clientCommands = new CommandHandler("/");
      public TeamAssigner assigner = (player, players) -> {
-@@ -138,6 +143,11 @@ public class NetServer implements ApplicationListener{
+@@ -139,6 +144,11 @@ public class NetServer implements ApplicationListener{
      public long snapshotSyncTime;
  
      public NetServer(){
@@ -38,7 +38,7 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..251c748c85eebdafe685630db9210b00
  
          net.handleServer(Connect.class, (con, connect) -> {
              Events.fire(new ConnectionEvent(con));
-@@ -1158,6 +1168,46 @@ public class NetServer implements ApplicationListener{
+@@ -1208,6 +1218,46 @@ public class NetServer implements ApplicationListener{
          }
      }
  
@@ -85,7 +85,7 @@ index 6c315bae5fe3407b6d2d8a3344d73fdf2648204e..251c748c85eebdafe685630db9210b00
      public void writeStateSnapshot() throws IOException{
          byte tps = (byte)Math.min(Core.graphics.getFramesPerSecond(), 255);
          syncStream.reset();
-@@ -1379,8 +1429,12 @@ public class NetServer implements ApplicationListener{
+@@ -1429,8 +1479,12 @@ public class NetServer implements ApplicationListener{
              }
  
  

@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anuken <arnukren@gmail.com>
+Date: Mon, 21 Dec 2026 19:05:31 -0500
+Subject: [PATCH] Make DefenderAI not follow other defenders
+
+---
+ core/src/mindustry/ai/types/DefenderAI.java | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/core/src/mindustry/ai/types/DefenderAI.java b/core/src/mindustry/ai/types/DefenderAI.java
+index 8ee3889083d0baf7bf8cc0befdb4b879c3ad7c54..d06eb1877384939d500dc01efe03aaeb7d3f1432 100644
+--- a/core/src/mindustry/ai/types/DefenderAI.java
++++ b/core/src/mindustry/ai/types/DefenderAI.java
+@@ -23,12 +23,12 @@ public class DefenderAI extends AIController{
+     public void updateTargeting(){
+         if(retarget()) target = findTarget(unit.x, unit.y, unit.range(), true, true);
+     }
+-    
++
+     @Override
+     public Teamc findTarget(float x, float y, float range, boolean air, boolean ground){
+ 
+         //Sort by max health and closer target.
+-        var result = Units.closest(unit.team, x, y, Math.max(range, 400f), u -> !u.dead() && u.type != unit.type && u.targetable(unit.team) && u.playerControllable(),
++        var result = Units.closest(unit.team, x, y, Math.max(range, 400f), u -> !u.dead() && u.type != unit.type && !(u.controller() instanceof DefenderAI) && u.targetable(unit.team) && u.playerControllable(),
+             (u, tx, ty) -> -u.maxHealth + Mathf.dst2(u.x, u.y, tx, ty) / 6400f);
+         if(result != null) return result;
+ 

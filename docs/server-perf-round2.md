@@ -133,6 +133,20 @@ Bugs found by looking for the same mistakes elsewhere, each with a test that fai
 - 0082, 0090: a block with a forced team changed team without invalidating cached links; bridge blocks that came with
   a map stayed referenced after it.
 
+Weak spots of the original code, closed on 2026-12-30 (tests `SharedWorldDataTests`, `PathfinderErrorTests`,
+`AdministrationCleanupTests`; each failed before):
+
+- 0106: a map change serialized and packed the world once per player. Players that get the world in the same tick now
+  share one copy (one per team with fog); only the few bytes about the player differ. The zlib stream is joined from
+  parts, clients read it as before.
+- 0115 `FIX.S(Pathfinder)`: an error that came back in every iteration skipped the sleep: 925,000 errors in 1.5 s on
+  one core, now 6.
+- 0116 `FIX.S(Administration)`: kicks that are over and addresses seen once were kept forever.
+- 0117 `FIX.S(ServerControl)`: one reset connection ended the command socket until a restart (checked with a script).
+- Arc 0012: a connection accepted while the server closes is closed too.
+
+`patches/picked/0002` is the only Mindustry commit after v160.9 at that date.
+
 `TickBench` follows the changed `ControlPathfinder.run()`: requests to recalculate are collected in a set first.
 
 - State-identical check, v160.9 with and without 0081 to 0109: `stressA` (chaos 1), `stressC` (chaos 2), `war`, `stack`,
@@ -149,7 +163,8 @@ Bugs found by looking for the same mistakes elsewhere, each with a test that fai
 cd work && ./gradlew core:kaptKotlin --rerun tests:test --tests UnitTreeTests --tests ServerLimitsTests --tests LogicSkipTests \
   --tests PathfinderRefreshTests --tests SettingsSaveTests --tests UnloaderSkipTests --tests LAssemblerConstTests --tests LogicCompressTests \
   --tests PausedPathfinderTests --tests WorldDataPipeTests --tests '*BlockSnapshotSliceTests' \
-  --tests '*LinkCacheTests' --tests '*PendingConnectionTests'
+  --tests '*LinkCacheTests' --tests '*PendingConnectionTests' \
+  --tests '*SharedWorldDataTests' --tests PathfinderErrorTests --tests AdministrationCleanupTests
 ```
 
 then the hash A/B on the bench saves and the mutant matrix in `scripts/perf/README.md`.

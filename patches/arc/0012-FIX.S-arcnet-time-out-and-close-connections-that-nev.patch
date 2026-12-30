@@ -5,27 +5,65 @@ Subject: [PATCH] FIX.S(arcnet): time out and close connections that never
  register over UDP
 
 ---
- extensions/arcnet/src/arc/net/Server.java | 34 ++++++++++++++++++-----
- 1 file changed, 27 insertions(+), 7 deletions(-)
+ extensions/arcnet/src/arc/net/Server.java | 82 +++++++++++++++++------
+ 1 file changed, 61 insertions(+), 21 deletions(-)
 
 diff --git a/extensions/arcnet/src/arc/net/Server.java b/extensions/arcnet/src/arc/net/Server.java
-index a63b214452970f6247e583a715d6a44b753e25d5..046a9fbaca11801903e10a1d126bab66b8be61b4 100644
+index a63b214452970f6247e583a715d6a44b753e25d5..43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c 100644
 --- a/extensions/arcnet/src/arc/net/Server.java
 +++ b/extensions/arcnet/src/arc/net/Server.java
-@@ -296,8 +296,10 @@ public class Server implements EndPoint{
+@@ -27,6 +27,10 @@ public class Server implements EndPoint{
+     private Connection[] connections = {};
+     private ConcurrentHashMap<InetSocketAddress, Connection> udpAddressToConnection = new ConcurrentHashMap<>();
+     private IntMap<Connection> pendingConnections = new IntMap<>();
++    /** MDTX: guards connections, pendingConnections and closes; connections are closed from other threads than the update thread. */
++    private final Object connectionLock = new Object();
++    /** How often the server was closed. */
++    private volatile int closes;
+     NetListener[] listeners = {};
+     private final Object listenerLock = new Object();
+     private volatile boolean shutdown;
+@@ -252,13 +256,14 @@ public class Server implements EndPoint{
+                         }
+ 
+                         if((ops & SelectionKey.OP_ACCEPT) == SelectionKey.OP_ACCEPT){
++                            int closes = this.closes;
+                             ServerSocketChannel serverChannel = this.serverChannel;
+                             if(serverChannel == null)
+                                 continue;
+                             try{
+                                 SocketChannel socketChannel = serverChannel.accept();
+                                 if(socketChannel != null)
+-                                    acceptOperation(socketChannel);
++                                    acceptOperation(socketChannel, closes);
+                             }catch(IOException ex){
+                                 ArcNet.handleError(ex);
+                             }
+@@ -296,12 +301,18 @@ public class Server implements EndPoint{
                                  // reply over TCP with a RegisterUDP to indicate
                                  // success.
                                  int fromConnectionID = ((RegisterUDP)object).connectionID;
 -                                Connection connection = pendingConnections
 -                                .remove(fromConnectionID);
 +                                Connection connection;
-+                                synchronized(pendingConnections){
++                                //in one step, or close() would find it in neither list
++                                synchronized(connectionLock){
 +                                    connection = pendingConnections.remove(fromConnectionID);
++                                    if(connection != null && connection.udpRemoteAddress == null){
++                                        connection.udpRemoteAddress = fromAddress;
++                                        addConnection(connection);
++                                    }else{
++                                        connection = null;
++                                    }
 +                                }
                                  if(connection != null){
-                                     if(connection.udpRemoteAddress != null) continue;
-                                     connection.udpRemoteAddress = fromAddress;
-@@ -342,6 +344,11 @@ public class Server implements EndPoint{
+-                                    if(connection.udpRemoteAddress != null) continue;
+-                                    connection.udpRemoteAddress = fromAddress;
+-                                    addConnection(connection);
+                                     connection.sendTCP(new RegisterUDP());
+                                     connection.notifyConnected();
+                                     continue;
+@@ -342,6 +353,11 @@ public class Server implements EndPoint{
              if(connection.isIdle())
                  connection.notifyIdle();
          }
@@ -37,25 +75,47 @@ index a63b214452970f6247e583a715d6a44b753e25d5..046a9fbaca11801903e10a1d126bab66
      }
  
      @Override
-@@ -397,8 +404,9 @@ public class Server implements EndPoint{
+@@ -369,7 +385,7 @@ public class Server implements EndPoint{
+         close();
+     }
  
-             if(udp == null)
-                 addConnection(connection);
+-    private void acceptOperation(SocketChannel socketChannel){
++    private void acceptOperation(SocketChannel socketChannel, int closes){
+         if(connectFilter != null){
+             try{
+                 if(!connectFilter.accept(((InetSocketAddress)socketChannel.getRemoteAddress()).getAddress().getHostAddress())){
+@@ -395,10 +411,19 @@ public class Server implements EndPoint{
+             connection.setConnected(true);
+             connection.addListener(dispatchListener);
+ 
+-            if(udp == null)
+-                addConnection(connection);
 -            else
-+            else synchronized(pendingConnections){
-                 pendingConnections.put(id, connection);
+-                pendingConnections.put(id, connection);
++            boolean closed;
++            synchronized(connectionLock){
++                closed = this.closes != closes;
++                if(udp == null)
++                    addConnection(connection);
++                else
++                    pendingConnections.put(id, connection);
++            }
++            //accepted before a close() that did not see it
++            if(closed){
++                connection.close(DcReason.closed);
++                return;
 +            }
  
              RegisterTCP registerConnection = new RegisterTCP();
              registerConnection.connectionID = id;
-@@ -414,9 +422,11 @@ public class Server implements EndPoint{
+@@ -414,9 +439,11 @@ public class Server implements EndPoint{
      private int generateId(){
          int[] id = {0}; //java lambda as just amazing aren't they????
          Rand rand = new Rand(); //not really concerned about allocating an object with two longs
 -        do{
 -            id[0] = rand.nextInt();
 -        }while(pendingConnections.containsKey(id[0]) || Structs.contains(connections, c -> c.id == id[0]));
-+        synchronized(pendingConnections){
++        synchronized(connectionLock){
 +            do{
 +                id[0] = rand.nextInt();
 +            }while(pendingConnections.containsKey(id[0]) || Structs.contains(connections, c -> c.id == id[0]));
@@ -63,36 +123,52 @@ index a63b214452970f6247e583a715d6a44b753e25d5..046a9fbaca11801903e10a1d126bab66
          return id[0];
      }
  
-@@ -428,6 +438,13 @@ public class Server implements EndPoint{
+@@ -428,8 +455,17 @@ public class Server implements EndPoint{
          return new Connection();
      }
  
-+    /** MDTX: copy, as closing a connection removes it. Locked, since close() is called from other threads than the update thread. */
++    /** Copy, as closing a connection removes it. */
 +    private Seq<Connection> pendingConnections(){
-+        synchronized(pendingConnections){
++        synchronized(connectionLock){
 +            return pendingConnections.values().toArray();
 +        }
 +    }
 +
      private void addConnection(Connection connection){
-         connections = Structs.add(connections, connection);
+-        connections = Structs.add(connections, connection);
++        synchronized(connectionLock){
++            connections = Structs.add(connections, connection);
++        }
  
-@@ -439,7 +456,9 @@ public class Server implements EndPoint{
+         if(connection.udpRemoteAddress != null){
+             udpAddressToConnection.put(connection.udpRemoteAddress, connection);
+@@ -437,9 +473,10 @@ public class Server implements EndPoint{
+     }
+ 
      void removeConnection(Connection connection){
-         connections = Structs.remove(connections, connection);
- 
+-        connections = Structs.remove(connections, connection);
+-
 -        pendingConnections.remove(connection.id);
-+        synchronized(pendingConnections){
++        synchronized(connectionLock){
++            connections = Structs.remove(connections, connection);
 +            pendingConnections.remove(connection.id);
 +        }
          if(connection.udpRemoteAddress != null){
              udpAddressToConnection.remove(connection.udpRemoteAddress);
          }
-@@ -673,6 +692,7 @@ public class Server implements EndPoint{
-         Connection[] connections = this.connections;
-         for(Connection connection : connections) connection.close(DcReason.closed);
-         this.connections = new Connection[0];
-+        for(Connection connection : pendingConnections()) connection.close(DcReason.closed);
+@@ -670,9 +707,12 @@ public class Server implements EndPoint{
+      */
+     @Override
+     public void close(){
+-        Connection[] connections = this.connections;
+-        for(Connection connection : connections) connection.close(DcReason.closed);
+-        this.connections = new Connection[0];
++        Seq<Connection> open;
++        synchronized(connectionLock){
++            closes++;
++            open = pendingConnections().addAll(connections);
++        }
++        for(Connection connection : open) connection.close(DcReason.closed);
  
          ServerSocketChannel serverChannel = this.serverChannel;
          if(serverChannel != null){
