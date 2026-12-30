@@ -9,7 +9,7 @@ Subject: [PATCH] OS(NetServer): deflate world data for a joining player off
  1 file changed, 23 insertions(+)
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index 65f3433b3e236d78981a6724d898185d2402b5d7..089d66ad999f1d1a33c030154b5fa0dc5d51599e 100644
+index 6f92b5f7d3a9ed56c0d7c48df35ad87124984d98..fac10ee48334dbef557ac11a2abbd36a5862273f 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
 @@ -52,6 +52,8 @@ public class NetServer implements ApplicationListener{
@@ -21,7 +21,7 @@ index 65f3433b3e236d78981a6724d898185d2402b5d7..089d66ad999f1d1a33c030154b5fa0dc
      public Administration admins = new Administration();
      public CommandHandler clientCommands = new CommandHandler("/");
      public TeamAssigner assigner = (player, players) -> {
-@@ -545,6 +547,27 @@ public class NetServer implements ApplicationListener{
+@@ -548,6 +550,27 @@ public class NetServer implements ApplicationListener{
      }
  
      public void sendWorldData(Player player){

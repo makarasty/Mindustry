@@ -10,10 +10,10 @@ Subject: [PATCH] OS(SaveIO): buffer saves, world data and map loading around
  2 files changed, 8 insertions(+), 3 deletions(-)
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index cbc089ebbfe311a5a7a26cb2fb2f88046de998ea..f13b978413b13d34d12c446ec8bdc212ebda9448 100644
+index 1681548509687933e9b1a3d473d1dbe8a84281eb..58df9a51e5c11d7d0059f1edd24e8ca6091aaf57 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
-@@ -546,7 +546,9 @@ public class NetServer implements ApplicationListener{
+@@ -549,7 +549,9 @@ public class NetServer implements ApplicationListener{
  
      public void sendWorldData(Player player){
          var stream = new ByteArrayOutputStream();

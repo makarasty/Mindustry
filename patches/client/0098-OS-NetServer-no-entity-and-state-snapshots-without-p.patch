@@ -8,10 +8,10 @@ Subject: [PATCH] OS(NetServer): no entity and state snapshots without players
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index f13b978413b13d34d12c446ec8bdc212ebda9448..8f946684773db3a7d5cc12249b78d518fe81f23c 100644
+index 58df9a51e5c11d7d0059f1edd24e8ca6091aaf57..763482f0c973c0c89fdb6edd9e23cc3b6eba2b7e 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
-@@ -1318,7 +1318,8 @@ public class NetServer implements ApplicationListener{
+@@ -1322,7 +1322,8 @@ public class NetServer implements ApplicationListener{
                  }
              });
  

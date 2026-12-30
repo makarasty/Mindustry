@@ -9,7 +9,7 @@ Subject: [PATCH] OS(NetServer): send the 6 s block snapshot in 30 slices
  1 file changed, 53 insertions(+), 2 deletions(-)
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index 089d66ad999f1d1a33c030154b5fa0dc5d51599e..3ab82548f58a86d5c366ac72f318a1dea2208206 100644
+index fac10ee48334dbef557ac11a2abbd36a5862273f..3f77cac8d466c9b87bd3dffda39cd87e014b1417 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
 @@ -54,6 +54,11 @@ public class NetServer implements ApplicationListener{
@@ -33,7 +33,7 @@ index 089d66ad999f1d1a33c030154b5fa0dc5d51599e..3ab82548f58a86d5c366ac72f318a1de
  
          net.handleServer(Connect.class, (con, connect) -> {
              Events.fire(new ConnectionEvent(con));
-@@ -1152,6 +1159,46 @@ public class NetServer implements ApplicationListener{
+@@ -1155,6 +1162,46 @@ public class NetServer implements ApplicationListener{
          }
      }
  
@@ -80,7 +80,7 @@ index 089d66ad999f1d1a33c030154b5fa0dc5d51599e..3ab82548f58a86d5c366ac72f318a1de
      public void writeStateSnapshot() throws IOException{
          byte tps = (byte)Math.min(Core.graphics.getFramesPerSecond(), 255);
          syncStream.reset();
-@@ -1372,8 +1419,12 @@ public class NetServer implements ApplicationListener{
+@@ -1376,8 +1423,12 @@ public class NetServer implements ApplicationListener{
              }
  
  

@@ -11,7 +11,7 @@ Subject: [PATCH] OS(LogicBlock): reuse compressed processor code in saves and
  create mode 100644 tests/src/test/java/LogicCompressTests.java
 
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 1f53394de33d66ea491452344c00cb37f809b831..78ac44d525fc1738489117ac627bf036f18e4e01 100644
+index ffc4d8d8ad5ec34a4e2e45ed1b744df1dba6f9c1..5a6fc849e274823f1d3c89949d41f23089b8f226 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
 @@ -158,10 +158,15 @@ public class LogicBlock extends Block{
@@ -31,7 +31,7 @@ index 1f53394de33d66ea491452344c00cb37f809b831..78ac44d525fc1738489117ac627bf036
  
              //current version of config format
              stream.write(1);
-@@ -695,6 +700,32 @@ public class LogicBlock extends Block{
+@@ -704,6 +709,32 @@ public class LogicBlock extends Block{
              return compress(code, relativeConnections());
          }
  
@@ -64,7 +64,7 @@ index 1f53394de33d66ea491452344c00cb37f809b831..78ac44d525fc1738489117ac627bf036
          public Seq<LogicLink> relativeConnections(){
              var copy = new Seq<LogicLink>(links.size);
              for(var l : links){
-@@ -836,7 +867,7 @@ public class LogicBlock extends Block{
+@@ -845,7 +876,7 @@ public class LogicBlock extends Block{
          public void write(Writes write){
              super.write(write);
  

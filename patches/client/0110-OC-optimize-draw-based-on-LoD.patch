@@ -71,10 +71,10 @@ index 50e73c5b7eb9c029c26a09a700fac4298b9d16da..764e9426bb79c2c5d134a56e42f62666
          && (RenderExt.blockRenderLevel > 1 || LogicExt.currentBuilding == null);
      }
 diff --git a/core/src/mindustry/entities/comp/BuildingComp.java b/core/src/mindustry/entities/comp/BuildingComp.java
-index 816df316f730f5ddede707836d93a9d396e8be02..54467af38b7e09eab8ac6fd0161567a39bd20895 100644
+index 57f01629af5f3801250ac44fc5328ce35a3fc41f..ccff4e9c594cf3ee8bce8dd8beaec5d889aa67e5 100644
 --- a/core/src/mindustry/entities/comp/BuildingComp.java
 +++ b/core/src/mindustry/entities/comp/BuildingComp.java
-@@ -1238,10 +1238,10 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc,
+@@ -1241,10 +1241,10 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc,
      }
  
      public void drawCracks(){
@@ -259,7 +259,7 @@ index 17b86dcc8faa2f9d10e9b5f99ddf8338702f6d11..eb3425593d74a4fed69f2ad35cd4135a
                  Draw.z(z + .01f); // Remove this if you enjoy 1000 texture swaps
                  Fonts.outline.draw(unit.stack.amount + "",
 diff --git a/core/src/mindustry/type/Weapon.java b/core/src/mindustry/type/Weapon.java
-index e3fa7644e3bee4bb3f1bce24c960c660f57d3035..0049c885191f2f358acdb1e99aa77d9b518f8f85 100644
+index 74f63e93c0e1f093f1ae6b7d8707be51abd6c303..5768ba62aed5ca91af7714298c7a396b6009255f 100644
 --- a/core/src/mindustry/type/Weapon.java
 +++ b/core/src/mindustry/type/Weapon.java
 @@ -302,7 +302,7 @@ public class Weapon implements Cloneable{
@@ -465,10 +465,10 @@ index 16fc618d7b139d7efd6ff6be4f89987ab245ed02..ef7ac01e73474dcabc54e32bbd4a5d0b
                  Draw.rect(topRegion, x, y, rotdeg());
              }
 diff --git a/core/src/mindustry/world/blocks/distribution/ItemBridge.java b/core/src/mindustry/world/blocks/distribution/ItemBridge.java
-index a7713dbfa9f3fb0e478892cb48feaa66c3486585..fb0ceec010f5306c55e7fd76956f12b9ad804b6f 100644
+index 84c348b2303e874d9df66b92eb79e38cee4d84e4..a3ce9a80265994e1cc0cef03e1dac93fbe5d4154 100644
 --- a/core/src/mindustry/world/blocks/distribution/ItemBridge.java
 +++ b/core/src/mindustry/world/blocks/distribution/ItemBridge.java
-@@ -386,9 +386,9 @@ public class ItemBridge extends Block{
+@@ -415,9 +415,9 @@ public class ItemBridge extends Block{
              super.draw();
  
              //draw each item this bridge have
@@ -480,7 +480,7 @@ index a7713dbfa9f3fb0e478892cb48feaa66c3486585..fb0ceec010f5306c55e7fd76956f12b9
                  int loti = 0;
                  for(int iid = 0; iid < items.length(); iid++){
                      for(int itemid = 1; itemid <= items.get(iid); itemid++){
-@@ -566,4 +566,4 @@ public class ItemBridge extends Block{
+@@ -597,4 +597,4 @@ public class ItemBridge extends Block{
              return checkAccept(source, world.tile(link));
          }
      }
@@ -621,7 +621,7 @@ index 84ccaa45fb9a5f226607541d5d00547252223f7a..cd90e02bae5aa9b8641df0039cb5e16e
  
              super.draw();
 diff --git a/core/src/mindustry/world/blocks/storage/Unloader.java b/core/src/mindustry/world/blocks/storage/Unloader.java
-index 80cfca1092ce32be8b7f3b3744cda05f341a45f8..f4f0fa2248b85e05ed47d015c73ff092a5ac4c0d 100644
+index 341bb34f166ee2e173b7940dd1240714c10d7869..5b004db1a9421fbee5519d22959a3388b2cd1003 100644
 --- a/core/src/mindustry/world/blocks/storage/Unloader.java
 +++ b/core/src/mindustry/world/blocks/storage/Unloader.java
 @@ -11,6 +11,7 @@ import arc.util.pooling.Pool.*;
@@ -632,7 +632,7 @@ index 80cfca1092ce32be8b7f3b3744cda05f341a45f8..f4f0fa2248b85e05ed47d015c73ff092
  import mindustry.type.*;
  import mindustry.world.*;
  import mindustry.world.blocks.*;
-@@ -265,8 +266,10 @@ public class Unloader extends Block{
+@@ -288,8 +289,10 @@ public class Unloader extends Block{
          public void draw(){
              super.draw();
  

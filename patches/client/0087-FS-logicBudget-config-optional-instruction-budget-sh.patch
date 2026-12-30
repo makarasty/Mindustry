@@ -10,10 +10,10 @@ Subject: [PATCH] FS: logicBudget config, optional instruction budget shared by
  2 files changed, 69 insertions(+), 2 deletions(-)
 
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 7381dc365f4f7b9ef3b426d3912d40a2a90cec5c..cc7d568885bbe18da59e2e78d485ad0e8d9502e2 100644
+index 0c2bb75b61d2530ed0947acadf308b04094ee098..911d6964d3fe958748510b34e58d005d042a7395 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-@@ -587,10 +587,12 @@ public class LogicBlock extends Block{
+@@ -596,10 +596,12 @@ public class LogicBlock extends Block{
                  if(accumulator > maxInstructionScale * ipt) accumulator = maxInstructionScale * ipt;
  
                  running = true;
@@ -26,7 +26,7 @@ index 7381dc365f4f7b9ef3b426d3912d40a2a90cec5c..cc7d568885bbe18da59e2e78d485ad0e
                          break;
                      }
                      accumulator --;
-@@ -599,7 +601,14 @@ public class LogicBlock extends Block{
+@@ -608,7 +610,14 @@ public class LogicBlock extends Block{
  
                  // Do not move in front of the loop, otherwise the curTime accumulated in WaitI
                  // may get out of sync with the accumulator increase.

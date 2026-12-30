@@ -8,10 +8,10 @@ Subject: [PATCH] OS(Administration): one player record scan per IP ban check
  1 file changed, 3 insertions(+), 1 deletion(-)
 
 diff --git a/core/src/mindustry/net/Administration.java b/core/src/mindustry/net/Administration.java
-index ff6aad4c6c68e8aa0223440b1e68e77a6aa73967..f4715a12b89dbe7c23bdd9fa96c1a0357f1ff64c 100644
+index ef4e3f3835a3b69f9ea707d587b2ac7d386aaf61..168844b295656647c734dcedaaba219dd71457f9 100644
 --- a/core/src/mindustry/net/Administration.java
 +++ b/core/src/mindustry/net/Administration.java
-@@ -398,7 +398,9 @@ public class Administration{
+@@ -404,7 +404,9 @@ public class Administration{
      }
  
      public boolean isIPBanned(String ip){

@@ -9,10 +9,10 @@ Subject: [PATCH] FIX.S(NetServer): split hidden snapshots so fog maps with
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index 8f946684773db3a7d5cc12249b78d518fe81f23c..65f3433b3e236d78981a6724d898185d2402b5d7 100644
+index 763482f0c973c0c89fdb6edd9e23cc3b6eba2b7e..6f92b5f7d3a9ed56c0d7c48df35ad87124984d98 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
-@@ -1213,9 +1213,11 @@ public class NetServer implements ApplicationListener{
+@@ -1216,9 +1216,11 @@ public class NetServer implements ApplicationListener{
              sendEntitySnapshots(tempConnections, (short)sent, syncStream.toByteArray());
          }
  

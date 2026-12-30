@@ -12,10 +12,10 @@ Subject: [PATCH] OS(Pathfinder): refresh flow fields only when a cost can
  create mode 100644 tests/src/test/java/PathfinderRefreshTests.java
 
 diff --git a/core/src/mindustry/ai/ControlPathfinder.java b/core/src/mindustry/ai/ControlPathfinder.java
-index 52606f7ae181d9ff1af05c2e11e01f84e4881d13..01e0cc34080656e195e4fd633c30f4125436a693 100644
+index c2c1e52fd918ad2a9b9c1c7e220dd5cbfa1c04a4..6270b3080e077833b5c8084b68a4de76385ebc01 100644
 --- a/core/src/mindustry/ai/ControlPathfinder.java
 +++ b/core/src/mindustry/ai/ControlPathfinder.java
-@@ -1628,7 +1628,8 @@ public class ControlPathfinder implements Runnable{
+@@ -1639,7 +1639,8 @@ public class ControlPathfinder implements Runnable{
                  }
  
                  try{

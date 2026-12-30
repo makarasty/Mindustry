@@ -54,10 +54,10 @@ index 7d1a8e3022ae787b578ec760f7d681a10ceb857f..62175e7ed1848aa534e40c74296a7863
      public void load(LAssembler builder){
          stop = false;
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index cc7d568885bbe18da59e2e78d485ad0e8d9502e2..3a841400a3c872c3f95cd94cb4dfde79f67fc345 100644
+index 911d6964d3fe958748510b34e58d005d042a7395..22a051af22a148f37472f02b743a1de3db502511 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-@@ -588,7 +588,13 @@ public class LogicBlock extends Block{
+@@ -597,7 +597,13 @@ public class LogicBlock extends Block{
  
                  running = true;
                  boolean waited = false;

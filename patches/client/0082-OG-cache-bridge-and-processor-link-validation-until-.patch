@@ -17,7 +17,7 @@ BeamNode.
  4 files changed, 54 insertions(+), 14 deletions(-)
 
 diff --git a/core/src/mindustry/entities/comp/BuildingComp.java b/core/src/mindustry/entities/comp/BuildingComp.java
-index fe37af72c8560d6b815d4609dea75f8f201cffcf..93002a424091cf14844d3cf5489f9e01c79116c2 100644
+index 816df316f730f5ddede707836d93a9d396e8be02..57f01629af5f3801250ac44fc5328ce35a3fc41f 100644
 --- a/core/src/mindustry/entities/comp/BuildingComp.java
 +++ b/core/src/mindustry/entities/comp/BuildingComp.java
 @@ -224,7 +224,10 @@ abstract class BuildingComp implements Posc, Teamc, Healthc, Buildingc, Timerc,
@@ -171,7 +171,7 @@ index a7713dbfa9f3fb0e478892cb48feaa66c3486585..cfc8303cc9f1361b94669227492ad9fb
              if(revision >= 1){
                  wasMoved = moved = read.bool();
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 32c682a9d3cec936885774d22a7d66156c227dfa..7381dc365f4f7b9ef3b426d3912d40a2a90cec5c 100644
+index c134e0c0498e396ea4d606bcbf687aa882eda4a5..0c2bb75b61d2530ed0947acadf308b04094ee098 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
 @@ -98,6 +98,8 @@ public class LogicBlock extends Block{
@@ -183,7 +183,7 @@ index 32c682a9d3cec936885774d22a7d66156c227dfa..7381dc365f4f7b9ef3b426d3912d40a2
  
              entity.links.removeAll(l -> {
                  boolean remove = world.build(l.x, l.y) == lbuild;
-@@ -271,6 +273,9 @@ public class LogicBlock extends Block{
+@@ -288,6 +290,9 @@ public class LogicBlock extends Block{
          public Seq<LogicLink> links = new Seq<>();
          public @Nullable ObjectIntMap<String> linkMap;
          public boolean checkedDuplicates = false;
@@ -193,7 +193,7 @@ index 32c682a9d3cec936885774d22a7d66156c227dfa..7381dc365f4f7b9ef3b426d3912d40a2
  
          public int ipt = instructionsPerTick;
          /** Display name, for convenience. This is currently only available for world processors. */
-@@ -287,6 +292,7 @@ public class LogicBlock extends Block{
+@@ -304,6 +309,7 @@ public class LogicBlock extends Block{
          }
  
          public void readCompressed(byte[] data, boolean relative){
@@ -201,7 +201,7 @@ index 32c682a9d3cec936885774d22a7d66156c227dfa..7381dc365f4f7b9ef3b426d3912d40a2
              try(DataInputStream stream = new DataInputStream(new InflaterInputStream(new ByteArrayInputStream(data)))){
                  int version = stream.read();
  
-@@ -374,6 +380,7 @@ public class LogicBlock extends Block{
+@@ -383,6 +389,7 @@ public class LogicBlock extends Block{
          }
  
          public void updateCode(String str, boolean keep, Cons<LAssembler> assemble){
@@ -209,7 +209,7 @@ index 32c682a9d3cec936885774d22a7d66156c227dfa..7381dc365f4f7b9ef3b426d3912d40a2
              linkMap = null;
              if(str != null){
                  code = str;
-@@ -518,7 +525,9 @@ public class LogicBlock extends Block{
+@@ -527,7 +534,9 @@ public class LogicBlock extends Block{
              }
  
              //check for previously invalid links to add after configuration
@@ -220,7 +220,7 @@ index 32c682a9d3cec936885774d22a7d66156c227dfa..7381dc365f4f7b9ef3b426d3912d40a2
  
              while(updates){
                  updates = false;
-@@ -569,6 +578,8 @@ public class LogicBlock extends Block{
+@@ -578,6 +587,8 @@ public class LogicBlock extends Block{
              if(changed){
                  updateLinks();
              }

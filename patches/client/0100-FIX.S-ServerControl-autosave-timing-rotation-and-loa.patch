@@ -11,7 +11,7 @@ Subject: [PATCH] FIX.S(ServerControl): autosave timing, rotation and
  create mode 100644 tests/src/test/java/SettingsSaveTests.java
 
 diff --git a/server/src/mindustry/server/ServerControl.java b/server/src/mindustry/server/ServerControl.java
-index fed3150b81660f48a9a5c07842f77ce251393261..99d61383e9d6f754da6686b74a14679b41cccd58 100644
+index a286a38181df2f4837335b6697055713ea87f878..9a8608e29efcbdf69a03e399f314fad4796829a2 100644
 --- a/server/src/mindustry/server/ServerControl.java
 +++ b/server/src/mindustry/server/ServerControl.java
 @@ -282,7 +282,8 @@ public class ServerControl implements ApplicationListener{

@@ -11,7 +11,7 @@ Subject: [PATCH] OG(QuadTree): typed building, bullet and physics trees so
  3 files changed, 55 insertions(+), 3 deletions(-)
 
 diff --git a/core/src/mindustry/ai/BlockIndexer.java b/core/src/mindustry/ai/BlockIndexer.java
-index c72dd992945c8fbebee7a3950246b9f56d3f7392..60220c3cb2da2007761a5857c223ae6ef02f99c5 100644
+index 1d69e60edff7d2b8c3250a3587d6270d410f3325..bf5a81f66a635886a30ff7e370d3f2dd898403ef 100644
 --- a/core/src/mindustry/ai/BlockIndexer.java
 +++ b/core/src/mindustry/ai/BlockIndexer.java
 @@ -619,7 +619,7 @@ public class BlockIndexer{

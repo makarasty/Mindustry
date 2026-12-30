@@ -66,10 +66,10 @@ index 62175e7ed1848aa534e40c74296a78633e276c0a..6b56e2a5ce831d0a937efe9dc59e7e49
  
      /** Loads with a specified assembler. Resets all variables. */
 diff --git a/core/src/mindustry/world/blocks/logic/LogicBlock.java b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-index 78ac44d525fc1738489117ac627bf036f18e4e01..6670da7d35a3f6d9556b4f02c45849c00e2891ff 100644
+index 5a6fc849e274823f1d3c89949d41f23089b8f226..5684419dc724e8585c50b825f5ef3991fdc45d47 100644
 --- a/core/src/mindustry/world/blocks/logic/LogicBlock.java
 +++ b/core/src/mindustry/world/blocks/logic/LogicBlock.java
-@@ -598,8 +598,9 @@ public class LogicBlock extends Block{
+@@ -607,8 +607,9 @@ public class LogicBlock extends Block{
                  //MDTX: step over instructions that do nothing here without dispatching them (most player code is draw)
                  boolean skip = executor.prepareSkip();
                  while(accumulator >= 1f){

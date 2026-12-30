@@ -9,7 +9,7 @@ Subject: [PATCH] OS(ServerControl): deflate and write autosaves off the main
  1 file changed, 39 insertions(+), 10 deletions(-)
 
 diff --git a/server/src/mindustry/server/ServerControl.java b/server/src/mindustry/server/ServerControl.java
-index 99d61383e9d6f754da6686b74a14679b41cccd58..a72d8048098b1401973b878d8d8560ae2700b650 100644
+index 9a8608e29efcbdf69a03e399f314fad4796829a2..a951f0d134017f9f978c881f861e93445a591ca7 100644
 --- a/server/src/mindustry/server/ServerControl.java
 +++ b/server/src/mindustry/server/ServerControl.java
 @@ -58,6 +58,8 @@ public class ServerControl implements ApplicationListener{
