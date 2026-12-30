@@ -1,0 +1,95 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 15:25:49 +0200
+Subject: [PATCH] FIX.G(ControlPathfinder): do not queue stale entries again
+ every tick while paused or in the menu
+
+---
+ core/src/mindustry/ai/ControlPathfinder.java  |  3 +
+ .../src/test/java/PausedPathfinderTests.java  | 63 +++++++++++++++++++
+ 2 files changed, 66 insertions(+)
+ create mode 100644 tests/src/test/java/PausedPathfinderTests.java
+
+diff --git a/core/src/mindustry/ai/ControlPathfinder.java b/core/src/mindustry/ai/ControlPathfinder.java
+index 6270b3080e077833b5c8084b68a4de76385ebc01..a3011c4350c5d2ca7474c5eb8ee33ee148fd28ab 100644
+--- a/core/src/mindustry/ai/ControlPathfinder.java
++++ b/core/src/mindustry/ai/ControlPathfinder.java
+@@ -239,6 +239,9 @@ public class ControlPathfinder implements Runnable{
+ 
+         //invalidate paths
+         Events.run(Trigger.update, () -> {
++            //MDTX: while paused or in the menu neither Time.update() nor the pathfinder thread runs what is posted here, so a stale entry was posted again every tick and the queues grew until the server ran out of memory
++            if(!state.isPlaying()) return;
++
+             for(var req : controlPath.unitRequests.values()){
+                 //skipped N update -> drop it
+                 if(req.lastUpdateId <= state.updateId - 10 || !req.unit.isAdded()){
+diff --git a/tests/src/test/java/PausedPathfinderTests.java b/tests/src/test/java/PausedPathfinderTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..7764fac75c722edfb4c7b7642e945fe6ec305470
+--- /dev/null
++++ b/tests/src/test/java/PausedPathfinderTests.java
+@@ -0,0 +1,63 @@
++import arc.struct.*;
++import arc.util.*;
++import mindustry.ai.*;
++import mindustry.content.*;
++import mindustry.core.GameState.*;
++import mindustry.game.*;
++import mindustry.gen.*;
++import org.junit.jupiter.api.*;
++import org.junit.jupiter.params.*;
++import org.junit.jupiter.params.provider.*;
++
++import java.lang.reflect.*;
++
++import static mindustry.Vars.*;
++import static org.junit.jupiter.api.Assertions.*;
++
++/** Logic.update() fires Trigger.update while paused or in the menu, but runs neither Time.update() nor the pathfinder queue then. */
++public class PausedPathfinderTests{
++
++    @BeforeAll
++    static void init(){
++        ApplicationTests.launchApplication();
++    }
++
++    @SuppressWarnings("unchecked")
++    static <T> T get(String name) throws Exception{
++        Field field = ControlPathfinder.class.getDeclaredField(name);
++        field.setAccessible(true);
++        return (T)field.get(controlPath);
++    }
++
++    static Object create(String type, Object... args) throws Exception{
++        Constructor<?> cons = Class.forName("mindustry.ai.ControlPathfinder$" + type).getDeclaredConstructors()[0];
++        cons.setAccessible(true);
++        return cons.newInstance(args);
++    }
++
++    @ParameterizedTest
++    @EnumSource(value = State.class, names = {"paused", "menu"})
++    void staleEntriesAreNotQueuedAgainEveryTick(State stopped) throws Exception{
++        world.loadMap(ApplicationTests.testMap);
++        ObjectMap<Unit, Object> requests = get("unitRequests");
++        Seq<Object> fields = get("fieldList");
++        TaskQueue queue = get("queue");
++
++        //the request of a unit that is gone, and a flow field nobody has used for a while
++        Unit unit = UnitTypes.dagger.create(Team.sharded);
++        requests.put(unit, create("PathRequest", unit, Team.sharded.id, 0, 0));
++        fields.add(create("FieldCache", null, 0, Team.sharded.id, 0));
++        state.updateId += 100;
++        state.set(stopped);
++        int runs = Time.getRuns().size, tasks = queue.size();
++        for(int i = 0; i < 100; i++) logic.update();
++        assertEquals(runs, Time.getRuns().size, "delayed runs grew");
++        assertEquals(tasks, queue.size(), "pathfinder tasks grew");
++
++        //the first tick that runs still drops them
++        state.set(State.playing);
++        logic.update();
++        assertEquals(0, requests.size);
++        assertEquals(0, fields.size);
++    }
++}

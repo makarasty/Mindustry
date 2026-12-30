@@ -109,6 +109,10 @@ Upstream merged to v160.9 (Anuken `160c049424`, TinyLake/MindustryX `84fbcfa`). 
 conflict and keep their numbers: the two patches MindustryX added in the meantime (LoD drawing, `drawRangeOptional`)
 sit after ours as 0110, 0111 and Arc 0011. The Arc patch that pinned LWJGL 3.4.2 is gone, Arc v160.9 pins it itself.
 
+0112 `FIX.G(ControlPathfinder)`: while the server is paused or in the menu, stale path requests and flow fields were
+queued for removal again on every tick, and nothing empties those queues until the game runs, so an empty paused server
+ran out of memory within hours. The listener now does nothing then. `PausedPathfinderTests` fails without it.
+
 `TickBench` follows the changed `ControlPathfinder.run()`: requests to recalculate are collected in a set first.
 
 - State-identical check, v160.9 with and without 0081 to 0109: `stressA` (chaos 1), `stressC` (chaos 2), `war`, `stack`,
