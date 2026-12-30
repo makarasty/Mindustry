@@ -5,11 +5,13 @@ Subject: [PATCH] OS(NetServer): deflate world data for a joining player off
  the main thread
 
 ---
- core/src/mindustry/core/NetServer.java | 23 +++++++++++++++++++++++
- 1 file changed, 23 insertions(+)
+ core/src/mindustry/core/NetServer.java      | 26 ++++++++
+ tests/src/test/java/WorldDataPipeTests.java | 71 +++++++++++++++++++++
+ 2 files changed, 97 insertions(+)
+ create mode 100644 tests/src/test/java/WorldDataPipeTests.java
 
 diff --git a/core/src/mindustry/core/NetServer.java b/core/src/mindustry/core/NetServer.java
-index 6f92b5f7d3a9ed56c0d7c48df35ad87124984d98..fac10ee48334dbef557ac11a2abbd36a5862273f 100644
+index 6f92b5f7d3a9ed56c0d7c48df35ad87124984d98..6c315bae5fe3407b6d2d8a3344d73fdf2648204e 100644
 --- a/core/src/mindustry/core/NetServer.java
 +++ b/core/src/mindustry/core/NetServer.java
 @@ -52,6 +52,8 @@ public class NetServer implements ApplicationListener{
@@ -21,7 +23,7 @@ index 6f92b5f7d3a9ed56c0d7c48df35ad87124984d98..fac10ee48334dbef557ac11a2abbd36a
      public Administration admins = new Administration();
      public CommandHandler clientCommands = new CommandHandler("/");
      public TeamAssigner assigner = (player, players) -> {
-@@ -548,6 +550,27 @@ public class NetServer implements ApplicationListener{
+@@ -548,6 +550,30 @@ public class NetServer implements ApplicationListener{
      }
  
      public void sendWorldData(Player player){
@@ -29,23 +31,103 @@ index 6f92b5f7d3a9ed56c0d7c48df35ad87124984d98..fac10ee48334dbef557ac11a2abbd36a
 +        //packets sent meanwhile reach the client before the world, as they already overtake a stream being sent; a loading
 +        //client queues them and replays them after loading. One thread keeps world streams in order, as sendStream does
 +        if(headless){
-+            var raw = new ByteArrayOutputStream();
-+            NetworkIO.writeWorld(player, new BufferedOutputStream(raw, 1 << 15));
++            var pipe = new mindustryX.WorldDataPipe();
 +            if(worldDeflater == null) worldDeflater = Threads.executor("World Data", 1);
 +            worldDeflater.execute(() -> {
-+                var stream = new ByteArrayOutputStream(raw.size());
-+                try(OutputStream os = new FastDeflaterOutputStream(stream)){
-+                    raw.writeTo(os);
-+                }catch(IOException e){
-+                    throw new UncheckedIOException(e);
-+                }
++                byte[] data = pipe.deflate(player.con.isConnected());
 +                //sent from this thread, as sendStreamAsync does
-+                if(!player.con.isConnected()) return;
-+                player.con.sendStream(new WorldStream(), stream);
-+                debug("Packed @ of world data to @ (@ / @)", Strings.formatByteCount(stream.size()), player.name, player.con.address, player.uuid());
++                if(data == null || !player.con.isConnected()) return;
++                var stream = new WorldStream();
++                stream.stream = new ByteArrayInputStream(data);
++                player.con.sendStream(stream);
++                debug("Packed @ of world data to @ (@ / @)", Strings.formatByteCount(data.length), player.name, player.con.address, player.uuid());
 +            });
++            boolean complete = false;
++            try{
++                NetworkIO.writeWorld(player, pipe);
++                complete = true;
++            }finally{
++                pipe.finish(complete);
++            }
 +            return;
 +        }
          var stream = new ByteArrayOutputStream();
          OutputStream os = new FastDeflaterOutputStream(stream);
          //MDTX: batch the tiny writes before the deflater, one native call each otherwise
+diff --git a/tests/src/test/java/WorldDataPipeTests.java b/tests/src/test/java/WorldDataPipeTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2c349741cfa602358f214e4de930545153f65cd
+--- /dev/null
++++ b/tests/src/test/java/WorldDataPipeTests.java
+@@ -0,0 +1,71 @@
++package mindustryX;
++
++import arc.math.*;
++import org.junit.jupiter.api.*;
++
++import java.io.*;
++import java.util.concurrent.*;
++import java.util.zip.*;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++public class WorldDataPipeTests{
++
++    static byte[] random(Rand rand, int length){
++        byte[] out = new byte[length];
++        for(int i = 0; i < length; i++) out[i] = (byte)rand.random(0, 20);
++        return out;
++    }
++
++    @Test
++    void inflatesToWhatWasWritten() throws Exception{
++        Rand rand = new Rand(3);
++        for(int length : new int[]{0, 1, 65535, 65536, 65537, 1_000_000}){
++            byte[] data = random(rand, length);
++            WorldDataPipe pipe = new WorldDataPipe();
++            CompletableFuture<byte[]> result = CompletableFuture.supplyAsync(() -> pipe.deflate(true));
++            for(int i = 0; i < length; ){
++                if(rand.chance(0.5)){
++                    pipe.write(data[i++]);
++                }else{
++                    int amount = Math.min(rand.random(1, 200_000), length - i);
++                    pipe.write(data, i, amount);
++                    i += amount;
++                }
++            }
++            pipe.finish(true);
++            assertArrayEquals(data, new InflaterInputStream(new ByteArrayInputStream(result.get(20, TimeUnit.SECONDS))).readAllBytes(), "length " + length);
++            assertEquals(WorldDataPipe.maxWaiting, WorldDataPipe.waiting.availablePermits());
++        }
++    }
++
++    @Test
++    void writerWaitsWhenTooMuchIsWaiting() throws Exception{
++        WorldDataPipe pipe = new WorldDataPipe();
++        Thread writer = new Thread(() -> {
++            byte[] mb = new byte[1 << 20];
++            for(int i = 0; i < 100; i++) pipe.write(mb, 0, mb.length);
++            pipe.finish(true);
++        });
++        writer.start();
++        writer.join(2000);
++        assertTrue(writer.isAlive(), "100 MB must not fit");
++        assertEquals(0, WorldDataPipe.waiting.availablePermits());
++
++        byte[] data = pipe.deflate(true);
++        writer.join(5000);
++        assertFalse(writer.isAlive());
++        assertEquals(100 << 20, new InflaterInputStream(new ByteArrayInputStream(data)).readAllBytes().length);
++    }
++
++    @Test
++    void unneededOrIncompleteDataIsDroppedAndFreesItsRoom(){
++        for(boolean needed : new boolean[]{true, false}){
++            WorldDataPipe pipe = new WorldDataPipe();
++            pipe.write(new byte[300_000], 0, 300_000);
++            pipe.finish(!needed);
++            assertNull(pipe.deflate(needed));
++            assertEquals(WorldDataPipe.maxWaiting, WorldDataPipe.waiting.availablePermits());
++        }
++    }
++}

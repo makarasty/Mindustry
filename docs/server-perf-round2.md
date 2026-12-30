@@ -91,7 +91,7 @@ main-thread stall is also a ping spike: a client's ping is answered from the ser
 
 | Patch | Change | Why it is safe | Checked by |
 |---|---|---|---|
-| 0106 `OS(NetServer)` | World data is serialized on the main thread and deflated and sent on one "World Data" thread. | Packets sent meanwhile reach the client before the world; a loading client queues normal ones and replays them after loading, and they already overtake a stream being sent. One thread keeps world streams in order. | Foo's Client (v160.5) join and `/sync` on stressA |
+| 0106 `OS(NetServer)` | World data is serialized on the main thread and deflated and sent on one "World Data" thread. It goes there in 64 KB chunks (`WorldDataPipe`) that are freed once deflated. | Packets sent meanwhile reach the client before the world; a loading client queues normal ones and replays them after loading, and they already overtake a stream being sent. One thread keeps world streams in order. | Foo's Client (v160.5) join and `/sync` on stressA |
 | 0107 `OS(NetServer)` | The 6 s block snapshot goes out in 30 slices 0.2 s apart. | Each building is still sent once per 6 s; the client applies entries independently. Buildings placed during a cycle wait for the next one; the queue is cleared on world load. | the same client session, no "Skipping block snapshot" |
 | 0108 `OS(ServerControl)` | Autosave serializes on the main thread, deflates and writes on an "Autosave" thread into `autotmp_*`, then moves the file. The next autosave waits for the last write. | Bytes captured on the main thread; rotation and `loadautosave` only see `auto_*` files. | local server, two autosaves and rotation |
 
@@ -113,6 +113,12 @@ sit after ours as 0110, 0111 and Arc 0011. The Arc patch that pinned LWJGL 3.4.2
 queued for removal again on every tick, and nothing empties those queues until the game runs, so an empty paused server
 ran out of memory within hours. The listener now does nothing then. `PausedPathfinderTests` fails without it.
 
+0106 first kept each joining player's whole uncompressed world until it was deflated, in an array that doubles as it
+grows. It now passes 64 KB chunks, at most 64 MB of them waiting for all joining players together; past that the main
+thread waits. On a world with 48,000 buildings (13.6 MB raw, 9.8 MB deflated) six players joining at once need a heap
+of 400 MB instead of 480 MB (`-Xmx`, steps of 20 to 30 MB). The bytes sent are the same, and so is
+the main-thread time (one join 67 to 73 ms, single runs). `WorldDataPipeTests` covers the pipe.
+
 `TickBench` follows the changed `ControlPathfinder.run()`: requests to recalculate are collected in a set first.
 
 - State-identical check, v160.9 with and without 0081 to 0109: `stressA` (chaos 1), `stressC` (chaos 2), `war`, `stack`,
@@ -127,7 +133,8 @@ ran out of memory within hours. The listener now does nothing then. `PausedPathf
 
 ```
 cd work && ./gradlew core:kaptKotlin --rerun tests:test --tests UnitTreeTests --tests ServerLimitsTests --tests LogicSkipTests \
-  --tests PathfinderRefreshTests --tests SettingsSaveTests --tests UnloaderSkipTests --tests LAssemblerConstTests --tests LogicCompressTests
+  --tests PathfinderRefreshTests --tests SettingsSaveTests --tests UnloaderSkipTests --tests LAssemblerConstTests --tests LogicCompressTests \
+  --tests PausedPathfinderTests --tests WorldDataPipeTests
 ```
 
 then the hash A/B on the bench saves and the mutant matrix in `scripts/perf/README.md`.
