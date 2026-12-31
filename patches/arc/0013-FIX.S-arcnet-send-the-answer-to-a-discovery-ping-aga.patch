@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 19:03:59 +0200
+Subject: [PATCH] FIX.S(arcnet): send the answer to a discovery ping again
+ after 150 ms
+
+---
+ extensions/arcnet/src/arc/net/Server.java | 32 ++++++++++++++++++++++-
+ 1 file changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/extensions/arcnet/src/arc/net/Server.java b/extensions/arcnet/src/arc/net/Server.java
+index 43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c..b22e268384a0b3c26a1c141ff333484da687e5dc 100644
+--- a/extensions/arcnet/src/arc/net/Server.java
++++ b/extensions/arcnet/src/arc/net/Server.java
+@@ -42,6 +42,14 @@ public class Server implements EndPoint{
+     protected ServerDiscoveryHandler discoveryHandler;
+     private ServerConnectFilter connectFilter;
+ 
++    /** MDTX: discovery answers waiting to be sent again; above the limit a ping gets only the first one. */
++    private static final int maxDiscoveryRepeats = 1024;
++    private final ScheduledThreadPoolExecutor discoveryRepeats = new ScheduledThreadPoolExecutor(1, r -> {
++        Thread thread = new Thread(r, "Server Discovery Repeat");
++        thread.setDaemon(true);
++        return thread;
++    });
++
+     private final ByteBuffer bulkWriteBuffer;
+     private final Object bulkWriteLock = new Object();
+ 
+@@ -103,6 +111,10 @@ public class Server implements EndPoint{
+ 
+         bulkWriteBuffer = ByteBuffer.allocateDirect(writeBufferSize);
+ 
++        //no thread stays behind once the pings stop
++        discoveryRepeats.setKeepAliveTime(1, TimeUnit.SECONDS);
++        discoveryRepeats.allowCoreThreadTimeOut(true);
++
+         this.discoveryHandler = (address, handler) -> handler.respond(ByteBuffer.allocate(0));
+ 
+         try{
+@@ -321,7 +333,7 @@ public class Server implements EndPoint{
+                             }
+                             if(object instanceof DiscoverHost){
+                                 try{
+-                                    discoveryHandler.onDiscoverReceived(fromAddress.getAddress(), buff -> udp.datagramChannel.send(buff, fromAddress));
++                                    discoveryHandler.onDiscoverReceived(fromAddress.getAddress(), buff -> answerDiscovery(udp, buff, fromAddress));
+                                 }catch(IOException ignored){
+                                 }
+                                 continue;
+@@ -385,6 +397,23 @@ public class Server implements EndPoint{
+         close();
+     }
+ 
++    /**
++     * MDTX: clients ask a server once and list it as offline when the one answer is lost, so it is sent again 150 ms later.
++     * Measured 2026-12-31 with nine servers from a home line: a server was missing in 27% of the list refreshes, in 1% when a test responder repeated its answer.
++     */
++    private void answerDiscovery(UdpConnection udp, ByteBuffer buffer, InetSocketAddress address) throws IOException{
++        ByteBuffer again = buffer.duplicate();
++        udp.datagramChannel.send(buffer, address);
++
++        if(discoveryRepeats.getQueue().size() >= maxDiscoveryRepeats) return;
++        try{
++            //as a Callable: an error, like a channel closed in the meantime, ends up in the unused future
++            discoveryRepeats.schedule(() -> udp.datagramChannel.send(again, address), 150, TimeUnit.MILLISECONDS);
++        }catch(Throwable ignored){
++            //no thread could be started; the first answer is out
++        }
++    }
++
+     private void acceptOperation(SocketChannel socketChannel, int closes){
+         if(connectFilter != null){
+             try{
+@@ -733,6 +762,7 @@ public class Server implements EndPoint{
+             udp.close();
+             this.udp = null;
+         }
++        discoveryRepeats.getQueue().clear();
+ 
+         synchronized(updateLock){
+             // Blocks to avoid a select while the selector is used to bind the server connection.

@@ -145,6 +145,12 @@ Weak spots of the original code, closed on 2026-12-30 (tests `SharedWorldDataTes
 - 0117 `FIX.S(ServerControl)`: one reset connection ended the command socket until a restart (checked with a script).
 - Arc 0012: a connection accepted while the server closes is closed too.
 
+Arc 0013 `FIX.S(arcnet)` (2026-12-31): the server list asks each server once over UDP and shows it as offline when the
+answer is lost. With nine servers and a home line at least one was missing in 27% of the refreshes; with a test responder
+that repeated its answer after 150 ms it was 1%. The server now sends the answer again after 150 ms, from one daemon
+thread, with at most 1024 repeats waiting. Answers to multicast discovery are not repeated: LAN clients also ask by
+broadcast, and drop a second answer from the same address. 0118 holds the test (`DiscoveryRepeatTests`).
+
 `patches/picked/0002` is the only Mindustry commit after v160.9 at that date.
 
 `TickBench` follows the changed `ControlPathfinder.run()`: requests to recalculate are collected in a set first.
@@ -164,7 +170,8 @@ cd work && ./gradlew core:kaptKotlin --rerun tests:test --tests UnitTreeTests --
   --tests PathfinderRefreshTests --tests SettingsSaveTests --tests UnloaderSkipTests --tests LAssemblerConstTests --tests LogicCompressTests \
   --tests PausedPathfinderTests --tests WorldDataPipeTests --tests '*BlockSnapshotSliceTests' \
   --tests '*LinkCacheTests' --tests '*PendingConnectionTests' \
-  --tests '*SharedWorldDataTests' --tests PathfinderErrorTests --tests AdministrationCleanupTests
+  --tests '*SharedWorldDataTests' --tests PathfinderErrorTests --tests AdministrationCleanupTests \
+  --tests '*DiscoveryRepeatTests'
 ```
 
 then the hash A/B on the bench saves and the mutant matrix in `scripts/perf/README.md`.

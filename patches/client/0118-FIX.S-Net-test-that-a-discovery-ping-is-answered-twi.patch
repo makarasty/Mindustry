@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 19:03:59 +0200
+Subject: [PATCH] FIX.S(Net): test that a discovery ping is answered twice
+
+---
+ tests/src/test/java/DiscoveryRepeatTests.java | 122 ++++++++++++++++++
+ 1 file changed, 122 insertions(+)
+ create mode 100644 tests/src/test/java/DiscoveryRepeatTests.java
+
+diff --git a/tests/src/test/java/DiscoveryRepeatTests.java b/tests/src/test/java/DiscoveryRepeatTests.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a856c349a8b
+--- /dev/null
++++ b/tests/src/test/java/DiscoveryRepeatTests.java
+@@ -0,0 +1,122 @@
++package arc.net;
++
++import arc.util.*;
++import mindustry.net.*;
++import org.junit.jupiter.api.*;
++
++import java.net.*;
++import java.nio.*;
++import java.util.concurrent.*;
++import java.util.concurrent.atomic.*;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++/** A ping is answered twice, since clients ask once and show the server as offline when the answer is lost. */
++@Timeout(60)
++public class DiscoveryRepeatTests{
++    static final byte[] ping = {-2, 1};
++
++    Server server;
++    int port;
++    AtomicInteger asked = new AtomicInteger();
++
++    @BeforeEach
++    void create() throws Exception{
++        try(ServerSocket free = new ServerSocket(0)){
++            port = free.getLocalPort();
++        }
++        server = new Server(41_000, 16_384, new ArcNetProvider.PacketSerializer());
++        //every answer differs, so a pair of equal ones is one answer and its repeat
++        server.setDiscoveryHandler((address, handler) -> handler.respond(ByteBuffer.wrap(("answer " + asked.incrementAndGet()).getBytes())));
++        host();
++    }
++
++    @AfterEach
++    void stop(){
++        server.stop();
++    }
++
++    void host() throws Exception{
++        server.bind(port, port);
++        Threads.daemon("Test Server", server);
++    }
++
++    ScheduledThreadPoolExecutor repeats(){
++        return Reflect.get(Server.class, server, "discoveryRepeats");
++    }
++
++    static long threads(){
++        return Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().equals("Server Discovery Repeat")).count();
++    }
++
++    void send(DatagramSocket socket) throws Exception{
++        socket.send(new DatagramPacket(ping, ping.length, InetAddress.getByName("127.0.0.1"), port));
++    }
++
++    static String receive(DatagramSocket socket) throws Exception{
++        DatagramPacket packet = new DatagramPacket(new byte[512], 512);
++        socket.receive(packet);
++        return new String(packet.getData(), 0, packet.getLength());
++    }
++
++    void assertAnsweredTwice() throws Exception{
++        try(DatagramSocket socket = new DatagramSocket()){
++            socket.setSoTimeout(2000);
++            send(socket);
++            String first = receive(socket);
++            long time = System.nanoTime();
++            assertEquals("answer " + asked.get(), first);
++            assertEquals(first, receive(socket));
++            long waited = (System.nanoTime() - time) / 1_000_000;
++            assertTrue(waited >= 100, "repeated after " + waited + " ms");
++            socket.setSoTimeout(400);
++            assertThrows(SocketTimeoutException.class, () -> receive(socket), "a third answer");
++        }
++    }
++
++    @Test
++    void aPingGetsTwoEqualAnswers() throws Exception{
++        assertAnsweredTwice();
++    }
++
++    @Test
++    void worksAgainAfterStopAndHost() throws Exception{
++        assertAnsweredTwice();
++        try(DatagramSocket socket = new DatagramSocket()){
++            socket.setSoTimeout(2000);
++            send(socket);
++            receive(socket);
++            server.stop();
++            assertEquals(0, repeats().getQueue().size());
++            socket.setSoTimeout(400);
++            assertThrows(SocketTimeoutException.class, () -> receive(socket), "an answer from a stopped server");
++        }
++        host();
++        assertAnsweredTwice();
++    }
++
++    @Test
++    void aFloodKeepsTheQueueAndThreadsBounded() throws Exception{
++        int most = 0;
++        long mostThreads = 0;
++        try(DatagramSocket socket = new DatagramSocket()){
++            //in small batches, so that none is dropped by the socket buffer of the server
++            for(int i = 1; i <= 5000; i++){
++                send(socket);
++                if(i % 50 != 0) continue;
++                while(asked.get() < i) Thread.sleep(0);
++                most = Math.max(most, repeats().getQueue().size());
++                if(i % 500 == 0) mostThreads = Math.max(mostThreads, threads());
++            }
++        }
++        System.out.println("waiting at most " + most + ", threads at most " + mostThreads);
++        assertEquals(1024, most);
++        assertEquals(1, mostThreads);
++
++        //the queue drains, the thread ends by itself, and the next ping starts it again
++        for(int i = 0; i < 100 && threads() > 0; i++) Thread.sleep(50);
++        assertEquals(0, repeats().getQueue().size());
++        assertEquals(0, threads());
++        assertAnsweredTwice();
++    }
++}
