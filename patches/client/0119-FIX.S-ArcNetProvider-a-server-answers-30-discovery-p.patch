@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 19:38:50 +0200
+Subject: [PATCH] FIX.S(ArcNetProvider): a server answers 30 discovery pings
+ per address and second instead of 5
+
+---
+ core/src/mindustry/net/ArcNetProvider.java    |  7 ++-
+ tests/src/test/java/DiscoveryRepeatTests.java | 49 +++++++++++++++++++
+ 2 files changed, 55 insertions(+), 1 deletion(-)
+
+diff --git a/core/src/mindustry/net/ArcNetProvider.java b/core/src/mindustry/net/ArcNetProvider.java
+index 5021f38ffa1b0f11b41315656aa57f30b48a122d..02b757de565e7ee9297c6f9f3df9a8ded31a941c 100644
+--- a/core/src/mindustry/net/ArcNetProvider.java
++++ b/core/src/mindustry/net/ArcNetProvider.java
+@@ -30,6 +30,11 @@ import static mindustry.Vars.*;
+ public class ArcNetProvider implements NetProvider{
+     public static final int clientReadBufferSize = 25_000;
+     private static final int maxDiscoveryResponses = 5;
++    /**
++     * MDTX: the same for a dedicated server. Many players can share one carrier address: measured 2026-12-31, 9 or 60 pings at once
++     * from one address got exactly 5 answers. What a spoofed address can reflect stays small: 30 answers of a few hundred bytes and their repeats.
++     */
++    private static final int maxServerDiscoveryResponses = 30;
+ 
+     final Client client;
+     final Prov<DatagramPacket> packetSupplier = () -> new DatagramPacket(new byte[512], 512);
+@@ -126,7 +131,7 @@ public class ArcNetProvider implements NetProvider{
+                     lastDiscoveryReset = time;
+                 }
+                 //limit responses per address
+-                if(discoveryRequests.increment(address) >= maxDiscoveryResponses) return;
++                if(discoveryRequests.increment(address) >= (headless ? maxServerDiscoveryResponses : maxDiscoveryResponses)) return;
+             }
+ 
+             ByteBuffer buffer = NetworkIO.writeServerData();
+diff --git a/tests/src/test/java/DiscoveryRepeatTests.java b/tests/src/test/java/DiscoveryRepeatTests.java
+index 9b023d2a42e696e88d474049c421a4f1d0dfb08e..7bb955def4d0b2bebfc3425f3eb7a9de1afcbcce 100644
+--- a/tests/src/test/java/DiscoveryRepeatTests.java
++++ b/tests/src/test/java/DiscoveryRepeatTests.java
+@@ -2,7 +2,10 @@ package arc.net;
+ 
+ import arc.func.*;
+ import arc.util.*;
++import mindustry.*;
++import mindustry.gen.*;
+ import mindustry.net.*;
++import mindustry.net.Net.NetProvider;
+ import org.junit.jupiter.api.*;
+ 
+ import java.net.*;
+@@ -153,4 +156,50 @@ public class DiscoveryRepeatTests{
+         assertTrue(repeats().getThreadFactory().newThread(() -> {}).isDaemon());
+         assertAnsweredTwice();
+     }
++
++    /** Asks the real handler 1000 times from one address. */
++    void assertLimit(int limit) throws Exception{
++        server.stop();
++        NetProvider provider = new ArcNetProvider();
++        provider.hostServer(port);
++        int answers = 0;
++        long start = System.nanoTime(), last = start;
++        try(DatagramSocket socket = new DatagramSocket()){
++            socket.setReceiveBufferSize(1 << 20);
++            for(int i = 0; i < 1000; i++) send(socket);
++            socket.setSoTimeout(1000);
++            while(true){
++                receive(socket);
++                answers++;
++                last = System.nanoTime();
++            }
++        }catch(SocketTimeoutException done){
++            //a slow machine may take the pings in more than one second, each with its own limit
++            long seconds = 1 + (last - start) / 1_000_000_000;
++            assertTrue(answers >= limit * 2 && answers <= limit * 2 * seconds, answers + " answers in " + seconds + " s");
++        }finally{
++            provider.closeServer();
++        }
++    }
++
++    @Test
++    void aServerAnswers30PingsPerAddressAndSecond() throws Exception{
++        Class.forName("ApplicationTests").getMethod("launchApplication").invoke(null);
++        assertLimit(30);
++    }
++
++    @Test
++    void aHostingPlayerAnswers5() throws Exception{
++        Class.forName("ApplicationTests").getMethod("launchApplication").invoke(null);
++        Player old = Vars.player;
++        try{
++            Vars.player = Player.create();
++            Vars.player.name = "host";
++            Vars.headless = false;
++            assertLimit(5);
++        }finally{
++            Vars.headless = true;
++            Vars.player = old;
++        }
++    }
+ }

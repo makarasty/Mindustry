@@ -5,11 +5,11 @@ Subject: [PATCH] FIX.S(arcnet): send the answer to a discovery ping again
  after 150 ms
 
 ---
- extensions/arcnet/src/arc/net/Server.java | 32 ++++++++++++++++++++++-
- 1 file changed, 31 insertions(+), 1 deletion(-)
+ extensions/arcnet/src/arc/net/Server.java | 35 ++++++++++++++++++++++-
+ 1 file changed, 34 insertions(+), 1 deletion(-)
 
 diff --git a/extensions/arcnet/src/arc/net/Server.java b/extensions/arcnet/src/arc/net/Server.java
-index 43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c..b22e268384a0b3c26a1c141ff333484da687e5dc 100644
+index 43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c..d3e9f569612ec9931bc14dddb74f6937a20bc001 100644
 --- a/extensions/arcnet/src/arc/net/Server.java
 +++ b/extensions/arcnet/src/arc/net/Server.java
 @@ -42,6 +42,14 @@ public class Server implements EndPoint{
@@ -47,7 +47,7 @@ index 43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c..b22e268384a0b3c26a1c141ff333484d
                                  }catch(IOException ignored){
                                  }
                                  continue;
-@@ -385,6 +397,23 @@ public class Server implements EndPoint{
+@@ -385,6 +397,26 @@ public class Server implements EndPoint{
          close();
      }
  
@@ -56,11 +56,14 @@ index 43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c..b22e268384a0b3c26a1c141ff333484d
 +     * Measured 2026-12-31 with nine servers from a home line: a server was missing in 27% of the list refreshes, in 1% when a test responder repeated its answer.
 +     */
 +    private void answerDiscovery(UdpConnection udp, ByteBuffer buffer, InetSocketAddress address) throws IOException{
-+        ByteBuffer again = buffer.duplicate();
++        ByteBuffer sent = buffer.duplicate();
 +        udp.datagramChannel.send(buffer, address);
 +
 +        if(discoveryRepeats.getQueue().size() >= maxDiscoveryRepeats) return;
 +        try{
++            //own bytes, the handler may reuse its buffer afterwards
++            ByteBuffer again = ByteBuffer.allocate(sent.remaining()).put(sent);
++            again.flip();
 +            //as a Callable: an error, like a channel closed in the meantime, ends up in the unused future
 +            discoveryRepeats.schedule(() -> udp.datagramChannel.send(again, address), 150, TimeUnit.MILLISECONDS);
 +        }catch(Throwable ignored){
@@ -71,7 +74,7 @@ index 43e1fae3f2c82da9835b2a4cf01c6c03eb81ed7c..b22e268384a0b3c26a1c141ff333484d
      private void acceptOperation(SocketChannel socketChannel, int closes){
          if(connectFilter != null){
              try{
-@@ -733,6 +762,7 @@ public class Server implements EndPoint{
+@@ -733,6 +765,7 @@ public class Server implements EndPoint{
              udp.close();
              this.udp = null;
          }

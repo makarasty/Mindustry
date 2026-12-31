@@ -1,21 +1,22 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: MaKarastY <71918286+makarasty@users.noreply.github.com>
-Date: Thu, 31 Dec 2026 19:03:59 +0200
+Date: Thu, 31 Dec 2026 19:37:02 +0200
 Subject: [PATCH] FIX.S(Net): test that a discovery ping is answered twice
 
 ---
- tests/src/test/java/DiscoveryRepeatTests.java | 122 ++++++++++++++++++
- 1 file changed, 122 insertions(+)
+ tests/src/test/java/DiscoveryRepeatTests.java | 156 ++++++++++++++++++
+ 1 file changed, 156 insertions(+)
  create mode 100644 tests/src/test/java/DiscoveryRepeatTests.java
 
 diff --git a/tests/src/test/java/DiscoveryRepeatTests.java b/tests/src/test/java/DiscoveryRepeatTests.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a856c349a8b
+index 0000000000000000000000000000000000000000..9b023d2a42e696e88d474049c421a4f1d0dfb08e
 --- /dev/null
 +++ b/tests/src/test/java/DiscoveryRepeatTests.java
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,156 @@
 +package arc.net;
 +
++import arc.func.*;
 +import arc.util.*;
 +import mindustry.net.*;
 +import org.junit.jupiter.api.*;
@@ -42,8 +43,15 @@ index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a85
 +            port = free.getLocalPort();
 +        }
 +        server = new Server(41_000, 16_384, new ArcNetProvider.PacketSerializer());
-+        //every answer differs, so a pair of equal ones is one answer and its repeat
-+        server.setDiscoveryHandler((address, handler) -> handler.respond(ByteBuffer.wrap(("answer " + asked.incrementAndGet()).getBytes())));
++        //every answer differs, so a pair of equal ones is one answer and its repeat; the buffer is reused, so the repeat needs its own bytes
++        ByteBuffer shared = ByteBuffer.allocate(64);
++        server.setDiscoveryHandler((address, handler) -> {
++            shared.clear();
++            shared.put(("answer " + asked.incrementAndGet()).getBytes()).flip();
++            handler.respond(shared);
++            shared.clear();
++            shared.put(new byte[64]);
++        });
 +        host();
 +    }
 +
@@ -61,8 +69,26 @@ index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a85
 +        return Reflect.get(Server.class, server, "discoveryRepeats");
 +    }
 +
-+    static long threads(){
-+        return Thread.getAllStackTraces().keySet().stream().filter(t -> t.getName().equals("Server Discovery Repeat")).count();
++    /** Keeps the only thread for repeats busy until the latch is released, so that what waits does not depend on the speed of the machine. */
++    CountDownLatch blockRepeats() throws Exception{
++        CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
++        repeats().execute(() -> {
++            started.countDown();
++            try{
++                release.await();
++            }catch(InterruptedException ignored){
++            }
++        });
++        assertTrue(started.await(10, TimeUnit.SECONDS));
++        return release;
++    }
++
++    static void await(Boolp done, String what) throws Exception{
++        long start = System.nanoTime();
++        while(!done.get()){
++            assertTrue(System.nanoTime() - start < 10_000_000_000L, "waited 10 s: " + what);
++            Thread.sleep(5);
++        }
 +    }
 +
 +    void send(DatagramSocket socket) throws Exception{
@@ -78,13 +104,13 @@ index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a85
 +    void assertAnsweredTwice() throws Exception{
 +        try(DatagramSocket socket = new DatagramSocket()){
 +            socket.setSoTimeout(2000);
++            long sent = System.nanoTime();
 +            send(socket);
 +            String first = receive(socket);
-+            long time = System.nanoTime();
 +            assertEquals("answer " + asked.get(), first);
 +            assertEquals(first, receive(socket));
-+            long waited = (System.nanoTime() - time) / 1_000_000;
-+            assertTrue(waited >= 100, "repeated after " + waited + " ms");
++            long waited = (System.nanoTime() - sent) / 1_000_000;
++            assertTrue(waited >= 150, "repeated after " + waited + " ms");
 +            socket.setSoTimeout(400);
 +            assertThrows(SocketTimeoutException.class, () -> receive(socket), "a third answer");
 +        }
@@ -98,14 +124,19 @@ index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a85
 +    @Test
 +    void worksAgainAfterStopAndHost() throws Exception{
 +        assertAnsweredTwice();
++        CountDownLatch release = blockRepeats();
 +        try(DatagramSocket socket = new DatagramSocket()){
 +            socket.setSoTimeout(2000);
 +            send(socket);
 +            receive(socket);
++            await(() -> repeats().getQueue().size() == 1, "the repeat is queued");
 +            server.stop();
 +            assertEquals(0, repeats().getQueue().size());
++            release.countDown();
 +            socket.setSoTimeout(400);
 +            assertThrows(SocketTimeoutException.class, () -> receive(socket), "an answer from a stopped server");
++        }finally{
++            release.countDown();
 +        }
 +        host();
 +        assertAnsweredTwice();
@@ -113,26 +144,29 @@ index 0000000000000000000000000000000000000000..46ce2ad55fd6165ba4faf40138297a85
 +
 +    @Test
 +    void aFloodKeepsTheQueueAndThreadsBounded() throws Exception{
-+        int most = 0;
-+        long mostThreads = 0;
++        CountDownLatch release = blockRepeats();
 +        try(DatagramSocket socket = new DatagramSocket()){
-+            //in small batches, so that none is dropped by the socket buffer of the server
-+            for(int i = 1; i <= 5000; i++){
-+                send(socket);
-+                if(i % 50 != 0) continue;
-+                while(asked.get() < i) Thread.sleep(0);
-+                most = Math.max(most, repeats().getQueue().size());
-+                if(i % 500 == 0) mostThreads = Math.max(mostThreads, threads());
-+            }
++            //until the server has seen 5000, so a lost ping is only one more to send
++            await(() -> {
++                try{
++                    for(int i = 0; i < 50; i++) send(socket);
++                }catch(Exception e){
++                    throw new RuntimeException(e);
++                }
++                return asked.get() >= 5000;
++            }, "5000 pings arrive");
++            assertEquals(1024, repeats().getQueue().size());
++            assertEquals(1, repeats().getLargestPoolSize());
++            //first answers do not wait for the thread
++            socket.setSoTimeout(2000);
++            assertEquals("answer 1", receive(socket));
++        }finally{
++            release.countDown();
 +        }
-+        System.out.println("waiting at most " + most + ", threads at most " + mostThreads);
-+        assertEquals(1024, most);
-+        assertEquals(1, mostThreads);
 +
 +        //the queue drains, the thread ends by itself, and the next ping starts it again
-+        for(int i = 0; i < 100 && threads() > 0; i++) Thread.sleep(50);
-+        assertEquals(0, repeats().getQueue().size());
-+        assertEquals(0, threads());
++        await(() -> repeats().getQueue().isEmpty() && repeats().getPoolSize() == 0, "the queue drains and the thread ends");
++        assertTrue(repeats().getThreadFactory().newThread(() -> {}).isDaemon());
 +        assertAnsweredTwice();
 +    }
 +}

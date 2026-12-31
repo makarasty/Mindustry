@@ -152,8 +152,8 @@ thread, with at most 1024 repeats waiting. Answers to multicast discovery are no
 broadcast, and drop a second answer from the same address. 0118 holds the test (`DiscoveryRepeatTests`).
 
 0119 `FIX.S(ArcNetProvider)` (2026-12-31): v160.9 answers 5 pings per address and second and drops the rest silently, so
-players behind one carrier address hide servers from each other (9 or 60 pings at once got exactly 5 answers). The limit is
-100 now; the firewall of the host has to hold the real one. The map of addresses is emptied every second.
+players behind one carrier address hide servers from each other (9 or 60 pings at once got exactly 5 answers). A dedicated
+server answers 30 now; a player who hosts keeps 5, since nothing in front of that machine stops floods with a spoofed address.
 
 `patches/picked/0002` is the only Mindustry commit after v160.9 at that date.
 
