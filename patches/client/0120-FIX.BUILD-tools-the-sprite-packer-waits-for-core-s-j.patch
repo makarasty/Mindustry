@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MaKarastY <71918286+makarasty@users.noreply.github.com>
+Date: Fri, 1 Jan 2027 19:43:43 +0200
+Subject: [PATCH] FIX.BUILD(tools): the sprite packer waits for core's jar
+
+---
+ tools/build.gradle | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/tools/build.gradle b/tools/build.gradle
+index 4d65a7bebe5cdc41b5b07d2b1afd1dead9b5045c..43b64e0429d9693af0e74999edb09112a23ca1b7 100644
+--- a/tools/build.gradle
++++ b/tools/build.gradle
+@@ -58,6 +58,8 @@ interface InjectedExecOps {
+ tasks.register('doPack'){
+     outputs.cacheIf{ true }
+     dependsOn(classes)
++    //the packer runs with core's jar, which nothing else builds before it in a clean checkout
++    dependsOn(sourceSets.main.runtimeClasspath)
+     inputs.dir("../core/assets-raw/sprites/")
+     inputs.property("enableAA", enableAA)
+     inputs.property("gameVersion", project.property("upstreamBuild"))

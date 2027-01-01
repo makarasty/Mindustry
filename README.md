@@ -3,6 +3,29 @@
 
 ![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/TinyLake/MindustryX/build.yml?label=Building)  ![GitHub Release](https://img.shields.io/github/v/release/TinyLake/MindustryX?label=Latest%20Version&labelColor=blue&color=green&link=https%3A%2F%2Fgithub.com%2FTinyLake%2FMindustryX%2Freleases)  ![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/TinyLake/MindustryX/total?label=Downloads)
 
+## About this fork
+
+A fork of [TinyLake/MindustryX](https://github.com/TinyLake/MindustryX) with fixes and speed-ups for dedicated servers,
+on Mindustry v160.9. They are the last patches of `patches/client` and `patches/arc`. The work is on the branch `main`;
+`master` is the original game.
+
+To build the server you need git, bash (Git Bash on Windows) and JDK 17. Git needs a name and an email set, since the
+patches are applied as commits.
+
+```bash
+git clone --branch main https://github.com/makarasty/Mindustry.git MindustryX
+cd MindustryX
+git submodule update --init --depth=10
+bash ./scripts/applyPatches.sh
+cd work
+./gradlew server:dist
+```
+
+The server is then in `work/server/build/libs/server-release.jar`. On Windows add `-c core.longpaths=true` after `git`
+when a path is too long.
+
+Everything below is the README of MindustryX.
+
 ## MindustryX
 
 - 新一代Mindustry分支，目标是打造一个 **高质量、更加开放** 的第三方生态。
